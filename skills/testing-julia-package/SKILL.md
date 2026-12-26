@@ -34,7 +34,16 @@ standard library bounds, unregistered dependencies and Pkg features such as
 `[sources]`. If LTS is outside the supported range, run `'1'` and document
 the constraint. Revisit the choice when the LTS release changes.
 
-For a package supporting both channels, adapt this job under `jobs`:
+If only optional test dependencies block LTS, check whether the package already
+has CPU or offline test groups. A small CI project can use
+`Pkg.develop(path=".")` from the repository root to test the checkout with those
+groups. Keep the full `Pkg.test()` setup available. Document the selected groups
+and verify their assertions on each channel.
+
+Let `setup-julia` use each runner's native architecture unless the package needs
+a specific one. Check Apple Silicon support before requesting x64 on macOS.
+
+For a package supporting both channels, adapt this job under `jobs`.
 
 ```yaml
 test:
