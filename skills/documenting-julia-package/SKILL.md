@@ -82,7 +82,7 @@ makedocs(;
     ],
 )
 
-deploydocs(; repo = "github.com/USER_NAME/MyPkg.jl.git")
+deploydocs(; repo = "github.com/USER_NAME/MyPkg.jl.git", devbranch = "main")
 ```
 
 - `modules = [MyPkg]` tells Documenter which modules own the docstrings; that
@@ -177,48 +177,84 @@ Run it with the other tests (see [[testing-julia-package]]).
 
 ## Step 7: Deploy to GitHub Pages
 
-Create `.github/workflows/documentation.yml`:
+For a same-repository `gh-pages` deployment, run the same build on pull
+requests and trusted pushes. Give only the publishing job write access.
+Replace `main` with the package's development branch in the workflow and in
+`deploydocs`. Keep the package's existing tag filters.
+
+Create `.github/workflows/documentation.yml` with the event filters and
+permissions.
 
 ```yaml
 name: Documentation
-
 on:
   push:
-    branches: [main]   # your development branch
-    tags: '*'
+    branches: [main]
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: github.event_name != 'push'
+    uses: ./.github/workflows/build-docs.yml
+  publish:
+    if: github.event_name == 'push'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/build-docs.yml
+```
+
+Put the shared build in `.github/workflows/build-docs.yml`. This example uses
+the Julia workspace from Step 2. Keep the existing environment setup for
+packages that build documentation outside a workspace.
+
+```yaml
+name: Build docs
+on:
+  workflow_call:
+
 jobs:
   build:
-    permissions:
-      contents: write   # required to push to gh-pages with GITHUB_TOKEN
-      pull-requests: read
-      statuses: write
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: julia-actions/setup-julia@v3
         with:
           version: '1'
       - uses: julia-actions/cache@v3
+        with:
+          delete-old-caches: false
       - name: Install dependencies
         shell: julia --color=yes --project=docs {0}
         run: |
           using Pkg
           Pkg.instantiate(; workspace=true)
-      - name: Build and deploy
+      - name: Build documentation
         run: julia --color=yes --project=docs docs/make.jl
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ github.event_name == 'push' && secrets.GITHUB_TOKEN || '' }}
+      - run: test -s docs/build/index.html
 ```
+
+Check that a pull request builds the site and skips publication. After an
+authorized merge, verify that the push job succeeds and that the expected
+`dev/` or versioned page is available. A successful pull request build alone
+cannot confirm that GitHub permits the push to `gh-pages`.
 
 - In the repository's **Settings → Pages**, set the source to the `gh-pages`
   branch (root). Documenter creates the branch on first deploy.
 - **Same-repo deploy:** `GITHUB_TOKEN` works and needs `contents: write`. For
   tagged versions, TagBot must also be able to trigger the workflow — configure
   it with an SSH deploy key (see below).
-- **Cross-repo or tag-triggered deploy:** generate an SSH deploy key with
+- For deployments that require an SSH key, pass it only to the trusted
+  publishing job. Declare it as an optional `workflow_call` secret in the
+  shared workflow and expose it only to the Documenter step. Generate it with
   `DocumenterTools.genkeys(user="USER", repo="MyPkg.jl")`, add the public key as
   a write-enabled **Deploy key** on the target repository, and store the
   base64-encoded private key as the `DOCUMENTER_KEY` **repository secret** on
