@@ -27,6 +27,19 @@ Split files to improve readability, not to recreate Python-style class or submod
 
 Guidelines below.
 
+## Changing dependencies in an existing project
+
+Before removing a dependency that appears unused in `src/`, check which project
+is active in launch scripts, build steps, Dockerfiles, examples and CI. A
+server helper started with `julia --project` can rely on a root dependency
+even when the library never imports it. Preserve that workflow or move the
+dependency and its caller to a dedicated environment together.
+
+For runtime configuration, check whether a top-level `ENV` lookup would
+capture a build machine's value in the precompile cache. Read configuration
+at initialization or use time as appropriate. Test with a different value
+after precompilation.
+
 ## Avoid excessive `export`s
 
 To audit and clean up an existing package's exports (for example, helpers

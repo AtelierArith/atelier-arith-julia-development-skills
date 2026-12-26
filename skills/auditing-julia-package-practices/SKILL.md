@@ -9,6 +9,19 @@ Review the package against the practices in this skill collection. The task is
 an audit: inspect the package, cite evidence, and suggest changes. Do not edit
 the package under review unless the user separately asks for fixes.
 
+## Reviewing multiple repositories
+
+For an organization-wide review, filter by the requested visibility and record
+the default branch and commit for each candidate. Cross-check the host's
+language classification against package names and Julia project files.
+Distinguish libraries from notebook environments, examples and forks before
+applying package checks.
+
+Record a missing check result as unknown. A successful workflow may only build
+a demo or check formatting. Inspect what ran and whether the test entry point
+contains assertions. Prioritize reproducible user-facing failures and check
+for existing fixes before proposing a change.
+
 ## Establish the package and its Julia target
 
 Start at the package root and inspect its instructions, project metadata, and
