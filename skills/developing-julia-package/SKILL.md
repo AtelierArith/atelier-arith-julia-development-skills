@@ -1,6 +1,6 @@
 ---
 name: developing-julia-package
-description: Use when you implement or edit code inside an existing Julia package: module/`include` layout, multiple dispatch, type annotations and stability, formatting, and docstrings
+description: 'Use when you implement or edit code inside an existing Julia package: module/`include` layout, multiple dispatch, type annotations and stability, formatting, and docstrings'
 ---
 
 # Developing a Julia package
