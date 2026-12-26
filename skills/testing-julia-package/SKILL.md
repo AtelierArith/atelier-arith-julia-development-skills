@@ -23,6 +23,48 @@ APIs, cover split UTF-8 input, a final record without a newline, service errors
 and EOF before the completion marker. Report which external integrations
 were simulated.
 
+## Test Julia release channels in GitHub Actions
+
+Use the [setup-julia version selectors](https://github.com/julia-actions/setup-julia)
+to follow the latest stable Julia 1.x release (`'1'`) and the current long-term
+support release (`'lts'`). Quote the selectors so YAML treats them as strings.
+
+Check the current LTS against the package and test projects, including
+standard library bounds, unregistered dependencies and Pkg features such as
+`[sources]`. If LTS is outside the supported range, run `'1'` and document
+the constraint. Revisit the choice when the LTS release changes.
+
+If only optional test dependencies block LTS, check whether the package already
+has CPU or offline test groups. A small CI project can use
+`Pkg.develop(path=".")` from the repository root to test the checkout with those
+groups. Keep the full `Pkg.test()` setup available. Document the selected groups
+and verify their assertions on each channel.
+
+Let `setup-julia` use each runner's native architecture unless the package needs
+a specific one. Check Apple Silicon support before requesting x64 on macOS.
+
+For a package supporting both channels, adapt this job under `jobs`.
+
+```yaml
+test:
+  runs-on: ubuntu-latest
+  strategy:
+    fail-fast: false
+    matrix:
+      version: ['1', 'lts']
+  steps:
+    - uses: actions/checkout@v7
+    - uses: julia-actions/setup-julia@v3
+      with:
+        version: ${{ matrix.version }}
+    - run: julia --project -e 'using Pkg; Pkg.test()'
+```
+
+Preserve existing platform coverage, minimum-version checks and build steps.
+Keep deployments and release uploads in a single job. Run `actionlint` on
+the edited workflow and check that each requested channel actually runs the
+tests on the pull request. Report any checks that are still pending or skipped.
+
 ## Set up the test project
 
 Add `test` to the root package's workspace:
