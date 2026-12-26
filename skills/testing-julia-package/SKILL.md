@@ -9,6 +9,20 @@ Use Julia 1.13 as the development baseline. Keep test-only dependencies in a
 workspace project so they are resolved together with the package and share the
 root manifest.
 
+## Regression tests for existing packages
+
+Check the supported Julia versions and current test setup first. Keep a
+working legacy test target when older Julia versions need it. For a bug fix,
+run the new regression case against the original code and confirm that it
+fails for the expected reason. Repeat after the fix and run `Pkg.test()`.
+
+For packages that start services or download models in `__init__`, configure
+the package's offline mode before importing it. Exercise requests with a
+loopback server on an ephemeral port and close it in `finally`. For streaming
+APIs, cover split UTF-8 input, a final record without a newline, service errors
+and EOF before the completion marker. Report which external integrations
+were simulated.
+
 ## Set up the test project
 
 Add `test` to the root package's workspace:
