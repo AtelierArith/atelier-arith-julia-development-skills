@@ -6,6 +6,63 @@ in a fresh process. Inspect specializations created by ordinary calls
 before running compiler diagnostics or benchmarks. Julia can compile
 additional method instances for the diagnostic or the benchmark itself.
 
+## Read a changing global once per call
+
+For a setting that stays fixed during one operation, pass it into the
+kernel as an argument. Measure the caller too. Here all three callers
+read a global setting. Only the first reads an untyped global for every
+element.
+
+```julia
+using BenchmarkTools, InteractiveUtils, Random
+
+gain = 1.5
+global typed_gain::Float64 = gain
+
+scale_one(v) = gain * v
+scale_typed(v) = typed_gain * v
+per_element!(out, x) = (out .= scale_one.(x))
+typed_setting!(out, x) = (out .= scale_typed.(x))
+scale_into!(out, x, g) = (out .= g .* x)
+at_entry!(out, x) = scale_into!(out, x, gain)
+
+x = rand(Xoshiro(42), 4096)
+out = similar(x)
+for g in (1.5, -0.25)
+    global gain = g
+    global typed_gain = g
+    for f in (per_element!, typed_setting!, at_entry!)
+        fill!(out, NaN)
+        @assert f(out, x) === out
+        @assert isequal(out, g .* x)
+    end
+end
+@code_warntype scale_one(first(x))
+@code_warntype scale_typed(first(x))
+@code_warntype at_entry!(out, x)
+@code_warntype scale_into!(out, x, gain)
+
+for f in (per_element!, typed_setting!, at_entry!)
+    @show f
+    display(@benchmark $f($out, $x))
+end
+```
+
+The checks start each call with `NaN` in every output slot. The timed
+calls overwrite all slots, so they can reuse the vector without a reset.
+
+In `@code_warntype`, compare the multiplication in `scale_one` with the
+one in `scale_typed`. Look for `Any` in both `scale_one` and `at_entry!`.
+The latter can dispatch just once and run a specialized loop in `scale_into!`.
+Using `@benchmark scale_into!($out, $x, $gain)` would supply the concrete
+type up front and skip the global lookup.
+
+When a global binding is necessary and its type is fixed, a
+[typed global](https://docs.julialang.org/en/v1/manual/variables-and-scoping/#man-typed-globals)
+can expose that type to inference. Each assignment converts to the
+declared type and may round or fail. Reading the value once changes
+behavior if updates must be visible during the loop.
+
 ## Separate a field's type from its elements
 
 A concrete return type can hide a costly loop. Here every counter
