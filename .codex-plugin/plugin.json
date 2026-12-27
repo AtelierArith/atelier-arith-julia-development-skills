@@ -1,6 +1,6 @@
 {
   "name": "aa-jl",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Codex skills for Julia package development: package audits, JuliaCheck, testing, package generation, Rust bindings, precompilation, profiling, performance optimization, debugging, documentation, and apps.",
   "author": {
     "name": "Atelier Arith",
@@ -9,7 +9,7 @@
   "homepage": "https://github.com/AtelierArith/atelier-arith-julia-development-skills",
   "repository": "https://github.com/AtelierArith/atelier-arith-julia-development-skills",
   "license": "MIT",
-  "keywords": ["julia", "codex", "skills", "testing", "package-development"],
+  "keywords": ["julia", "codex", "skills", "testing", "performance", "package-development"],
   "skills": "./skills/",
   "interface": {
     "displayName": "Atelier Arith Julia Development Skills",

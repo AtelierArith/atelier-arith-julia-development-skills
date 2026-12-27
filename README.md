@@ -28,10 +28,12 @@ Plugin containing Julia development skills for **Claude Code**, **Codex**, and *
 | Repeated calls are slow and the cause is unclear | [Julia runtime profiling](skills/profiling-julia-performance/SKILL.md) | CPU samples and allocation sites in a representative run |
 | A specific loop or array operation is expensive | [Julia Performance Tips](skills/applying-julia-performance-tips/SKILL.md) | Correctness, median time and allocations before and after a change |
 
-In Codex, select the function or include its source with a request like this one.
+In Codex, type `$` and select `aa-jl:applying-julia-performance-tips` for
+the plugin or `applying-julia-performance-tips` for a local skill folder.
+Select the function or include its source with a request like this one.
 
 ```text
-Use $applying-julia-performance-tips to reduce temporary arrays in this function.
+Reduce temporary arrays in this function.
 Keep the caller's input unchanged. Compare the original and revised code with
 the same 512 × 128 Float64 matrix, including the time to allocate the result.
 ```
@@ -41,20 +43,21 @@ mutation or memory use. If the bottleneck is unknown, start with profiling.
 
 ## Installation
 
-Each skill lives in a folder containing `SKILL.md` and any supporting files.
-Install the whole folder for the clients you use.
+Choose one installation method per client to avoid duplicate skills.
+Claude Code and Codex can install the plugin. Codex and OpenCode can
+also share local skill folders.
 
 ### Claude Code
 
-Add this repository as a plugin marketplace, then install the `aa-jl` plugin
-from it:
+In a Claude Code session, add this repository as a plugin marketplace and
+install `aa-jl`.
 
-```sh
+```text
 /plugin marketplace add AtelierArith/atelier-arith-julia-development-skills
 /plugin install aa-jl@atelier-arith-julia-development-skills
 ```
 
-Session-only, without a permanent install:
+For a single session, launch Claude Code from a shell with either command.
 
 ```sh
 claude --plugin-dir /path/to/atelier-arith-julia-development-skills
@@ -64,12 +67,23 @@ claude --plugin-url https://github.com/AtelierArith/atelier-arith-julia-developm
 
 ### Codex
 
+Use the [Codex CLI plugin commands](https://learn.chatgpt.com/docs/developer-commands?surface=cli#codex-plugin)
+from a shell.
+
+```sh
+codex plugin marketplace add AtelierArith/atelier-arith-julia-development-skills
+codex plugin add aa-jl@atelier-arith-julia-development-skills
+codex plugin list --marketplace atelier-arith-julia-development-skills
+```
+
+Check that `aa-jl` is installed and enabled. Start a new session and look
+for the `aa-jl:` prefix in the skill selector.
+
+For a project-specific install or to share skills with OpenCode, use the
+[local installation](#install-local-skills) below.
 [Codex discovers skills](https://learn.chatgpt.com/docs/build-skills) in
 `.agents/skills` from your working directory up to the repository root and
-in `$HOME/.agents/skills`. Use the [local installation](#install-local-skills)
-below for either scope. This repository also includes a
-[Codex plugin manifest](.codex-plugin/plugin.json) for
-[plugin distribution](https://developers.openai.com/plugins).
+in `$HOME/.agents/skills`.
 
 ### OpenCode
 
@@ -132,28 +146,33 @@ points to the intended checkout.
 
 ## Updating
 
-New versions are published by bumping the plugin `version` in the manifests. How
-you receive them depends on how you installed.
+Follow the steps for the installation method you used.
 
 ### Claude Code
 
-Auto-update is **off by default** for third-party marketplaces like this one.
-Turn it on in `/plugin` → **Marketplaces** → select this marketplace →
-**Enable auto-update**, or update on demand:
-
-```sh
-claude plugin update aa-jl@atelier-arith-julia-development-skills
-```
-
-Refresh the marketplace's catalog separately with:
+Auto-update is **off by default** for this third-party marketplace. To enable
+it, open `/plugin`, go to **Marketplaces** and select this marketplace.
+To update manually, refresh the catalog and update the installed plugin.
 
 ```sh
 claude plugin marketplace update atelier-arith-julia-development-skills
+claude plugin update aa-jl@atelier-arith-julia-development-skills
 ```
 
 Run `/reload-plugins`, or start a new session, to load the update.
 
-### Codex and OpenCode
+### Codex CLI plugin
+
+Refresh the Git marketplace, install the current plugin from that
+snapshot and verify its version. Start a new session to load the update.
+
+```sh
+codex plugin marketplace upgrade atelier-arith-julia-development-skills
+codex plugin add aa-jl@atelier-arith-julia-development-skills
+codex plugin list --marketplace atelier-arith-julia-development-skills
+```
+
+### Local Codex and OpenCode skills
 
 Pull the latest changes into the original checkout.
 
@@ -247,4 +266,9 @@ files in place. For a project install, review and commit the resulting diff.
    ---
    ```
 
-2. Bump `version` in `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, and `.codex-plugin/plugin.json`.
+2. Add the skill to the lists in this README and `AGENTS.md`. Include any
+   supporting files in the repository tree above.
+3. Bump the plugin version in the [Claude Code manifest](.claude-plugin/plugin.json)
+   and [Codex manifest](.codex-plugin/plugin.json). Set both `metadata.version`
+   and the `aa-jl` entry's `version` in the
+   [marketplace](.claude-plugin/marketplace.json) to the same value.
