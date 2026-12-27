@@ -81,10 +81,19 @@ such as `"docs"` and `"benchmark"`. For a new workspace, use
 projects = ["test"]
 ```
 
-When migrating from `[extras]` and `[targets]`, move the dependencies listed
-in the test target into the test project. Verify the new setup before removing
-the old test target and any extras used only by that target. Preserve other
-targets and their dependencies.
+When migrating from `[extras]` and `[targets]`, check what else uses
+each dependency of the test target.
+
+- Copy each test-only dependency from the root `[extras]` into `[deps]`
+  in `test/Project.toml`. Carry over its
+  [compatibility bound](https://pkgdocs.julialang.org/v1/toml-files/#The-%5Bcompat%5D-section)
+  under `[compat]` there. Dropping the bound can silently change the
+  versions under test.
+- Keep root declarations and bounds for runtime and weak dependencies.
+  Preserve any extras and constraints needed by other targets.
+  A bound in the test project alone does not constrain consumers. For
+  a runtime dependency, check the version selected by a separate project
+  that uses `Pkg.develop` to load the checkout.
 
 Create `test/Project.toml` and declare the package, `Test`, and every other
 package that tests import. Workspace projects do not inherit the root
@@ -103,12 +112,34 @@ Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 MyPkg = {path = ".."}
 ```
 
+For a separate helper package in the same repository, consider including
+it in the workspace. For example, add `"tools/FixtureRows"` to the root
+`projects` list and declare `FixtureRows` with its UUID in the test
+`[deps]`. This works without a `[sources]` entry for the helper.
+
+If you use a relative [source path](https://pkgdocs.julialang.org/v1/toml-files/#sources-section)
+for the helper, verify `pathof(FixtureRows)` after `using FixtureRows`
+on each supported Julia version. During resolution from the root,
+Julia 1.12.0 interpreted that helper path relative to the workspace root.
+Julia 1.12.7 and 1.13.5 interpreted it relative to `test/`.
+
 After editing the project files, resolve the workspace with the package
 root active. This also keeps the local path correct on Julia 1.12.0.
 
 ```sh
 julia --project -e 'using Pkg; Pkg.resolve()'
 ```
+
+For a migration, verify the new setup before removing the old test
+target and its unused extras. If a package is no longer in the root
+`[deps]`, `[weakdeps]` or `[extras]`, remove its root `[compat]` entry
+too. Pkg rejects a bound for an undeclared package.
+
+After the migration, resolve and test again. Inspect
+`julia --project=test -e 'using Pkg; Pkg.status()'` for unexpected
+versions. A retained manifest can mask a missing constraint. If the
+project supports fresh resolution, check a separate copy without a
+manifest and leave the working manifest intact.
 
 On a fresh checkout with a current workspace manifest, install the test
 dependencies with `julia --project=test -e 'using Pkg; Pkg.instantiate()'`.
