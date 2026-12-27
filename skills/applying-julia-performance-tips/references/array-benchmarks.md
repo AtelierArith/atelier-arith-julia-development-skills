@@ -52,7 +52,7 @@ cannot infer the stored types. This example uses dense `Float64` arrays
 and a `Float64` center.
 
 ```julia
-using BenchmarkTools, InteractiveUtils, Random
+using BenchmarkTools, InteractiveUtils, Random, Test
 
 function errors_from_config(config)
     x, center = config[:x], config[:center]
@@ -82,6 +82,12 @@ expected = abs2.(x .- center)
 @assert isequal(errors_via_kernel(config), expected)
 @assert squared_errors!(out, x, center) === out
 @assert isequal(out, expected)
+
+wrong_shape = fill(NaN, reverse(size(x)))
+@test length(wrong_shape) == length(x)
+@test_throws DimensionMismatch squared_errors!(wrong_shape, x, center)
+@test all(isnan, wrong_shape)
+
 @code_warntype errors_from_config(config)
 @code_warntype squared_errors!(out, x, center)
 display(@benchmark errors_from_config($config))
@@ -101,6 +107,13 @@ The caller must supply a correctly typed, writable buffer disjoint from the
 input. Every element is overwritten, so this benchmark can reuse `out`
 without resetting its contents. Keep the allocating method for callers
 that retain earlier results.
+
+Check matching axes before writing when each output must have the
+same coordinates as its input. In
+[Julia 1.13.5](https://github.com/JuliaLang/julia/blob/v1.13.5/base/abstractarray.jl#L394-L404),
+`eachindex(wrong_shape, x)` gives the same linear indices for both
+matrices. Every access can pass a bounds check even though the dimensions
+are reversed. Test that a rejected call leaves the output untouched.
 
 Matching axes do not guarantee independent storage. For example, these two
 views overlap. A forward loop that writes directly from `src` to `dest`

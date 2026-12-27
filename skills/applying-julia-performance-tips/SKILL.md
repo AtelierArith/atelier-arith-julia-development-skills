@@ -175,7 +175,8 @@ run_transform(t::Transform) = map(t.apply, t.data)
 
 - **[Loop annotations](https://docs.julialang.org/en/v1/manual/performance-tips/#man-performance-annotations).**
   Prove every index valid before using `@inbounds`. Check matching axes,
-  offsets and empty inputs with `julia --check-bounds=yes`. Restore the
+  offsets and empty inputs with `julia --check-bounds=yes`. When shape
+  matters, test mismatched dimensions with equal lengths too. Restore the
   caller's settings before timing. Use `@simd` only when iteration reordering
   is safe. Check [reduction error](references/numbers.md#check-a-reduction-before-enabling-simd) and overlapping
   views. Use `@simd ivdep` only after ruling out loop-carried memory
