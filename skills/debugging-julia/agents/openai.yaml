@@ -1,0 +1,4 @@
+interface:
+  display_name: "Julia debugging"
+  short_description: "Reproduce an error or wrong result and trace its cause"
+  default_prompt: "Use $debugging-julia to reduce this failure to a small example, identify its cause and verify a fix."

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Julia package documentation"
+  short_description: "Build package docs and run doctests with Documenter.jl"
+  default_prompt: "Use $documenting-julia-package to document the public API and verify the local Documenter.jl build and doctests."

@@ -1,0 +1,4 @@
+interface:
+  display_name: "New Julia package"
+  short_description: "Create a Julia project or package in the requested location"
+  default_prompt: "Use $generating-julia-package to create a Julia package in the current directory and verify that it loads and passes its tests."

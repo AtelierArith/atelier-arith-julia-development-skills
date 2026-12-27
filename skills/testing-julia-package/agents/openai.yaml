@@ -1,0 +1,4 @@
+interface:
+  display_name: "Julia package tests"
+  short_description: "Set up test dependencies and run focused or full tests"
+  default_prompt: "Use $testing-julia-package to check the test environment, run the relevant tests and confirm the result with Pkg.test()."
