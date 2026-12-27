@@ -112,8 +112,9 @@ julia --project -e 'using Pkg; Pkg.resolve()'
 
 On a fresh checkout with a current workspace manifest, install the test
 dependencies with `julia --project=test -e 'using Pkg; Pkg.instantiate()'`.
-To add another test dependency later, run Pkg with `--project=test` as in
-the parallel runner example below.
+When adding another test dependency, merge it into the existing test
+`[deps]` and resolve from the root again. This avoids recording the wrong
+checkout path with `Pkg.add` under `--project=test` on Julia 1.12.0.
 
 Create `test/runtests.jl`. This example uses the skeleton from
 [[generating-julia-package]]. Replace the assertion for an existing package.
@@ -155,6 +156,46 @@ For a legacy test environment, `allow_reresolve=false` (Julia 1.9+) makes
 another resolution. This option still permits Pkg to create a missing
 manifest.
 
+### Diagnose a missing workspace dependency
+
+If tests cannot load `MyPkg` or report that it lacks a dependency, first
+check which code imports it. Declare ordinary dependencies used in `src/`
+in the package's own `[deps]`. Declare direct test imports in
+`test/Project.toml`, even when the package also uses them.
+
+If the declarations look right and the shared manifest exists, inspect
+the test environment without loading the failing package. This uses
+`Base.find_package` and Pkg's experimental
+[dependency query](https://pkgdocs.julialang.org/v1/api/#Pkg.dependencies).
+Run it from the root with the package name declared in the test project.
+
+```sh
+julia --startup-file=no --project=test -e '
+    using Pkg
+    id = Pkg.project().dependencies["MyPkg"]
+    pkg = Pkg.dependencies()[id]
+    @show Base.active_project() Base.find_package("MyPkg")
+    @show pkg.version pkg.dependencies
+'
+```
+
+Expect the checkout's `src/MyPkg.jl`, version and runtime dependencies.
+On Julia 1.12.0 two changes can leave the shared manifest inconsistent.
+
+- After adding a root dependency, its name can be missing from
+  `pkg.dependencies`. Run [`Pkg.resolve()`](https://pkgdocs.julialang.org/v1/api/#Pkg.resolve)
+  from the root. Installing the existing manifest with `Pkg.instantiate()`
+  can preserve the stale entry.
+- After adding a test dependency, `Base.find_package` can return `nothing`.
+  Check the package entry in the shared manifest. For the layout above,
+  its path should be `"."` relative to the root manifest. The `".."` in
+  `test/Project.toml` is relative to `test/`. If the manifest has the wrong
+  path and version, a fresh resolution can fail. In a clean copy, start
+  from the last working manifest, keep the new test declaration and
+  resolve from the root.
+
+Review the manifest diff and rerun both test paths.
+
 ## Run a focused check
 
 Run a self-contained test file with `julia --project=test path/to/file.jl`.
@@ -181,12 +222,19 @@ before merging.
 
 ## Optional: run independent test files in parallel
 
-For a large suite of independent files, add
+For a large suite of independent files, merge
 [ParallelTestRunner.jl](https://juliatesting.github.io/ParallelTestRunner.jl/stable/)
-to the test project.
+into the existing `[deps]` in `test/Project.toml`.
+
+```toml
+[deps]
+ParallelTestRunner = "d3525ed8-44d0-4b2c-a655-542cee43accc"
+```
+
+Resolve from the workspace root.
 
 ```sh
-julia --project=test -e 'using Pkg; Pkg.add("ParallelTestRunner")'
+julia --project -e 'using Pkg; Pkg.resolve()'
 ```
 
 1. Record the current testsets and assertion counts. Move inline tests

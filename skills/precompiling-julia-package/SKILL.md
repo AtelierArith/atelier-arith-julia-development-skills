@@ -104,6 +104,10 @@ package imports the macros.
 julia --startup-file=no --project=. -e 'using Pkg; Pkg.add("PrecompileTools")'
 ```
 
+For a Julia 1.12.0 workspace, run `julia --project -e 'using Pkg; Pkg.resolve()'`
+from the root after adding the dependency. This refreshes the package's
+dependency list in the shared test environment.
+
 In an existing package, add the import and place the workload after the
 relevant definitions. Here is the complete `src/MyPkg.jl` for this example.
 
