@@ -59,12 +59,12 @@ Documenter = "1"
 ```
 
 After adding the docs project or editing its dependencies by hand, update
-the shared manifest from the repository root. On a fresh checkout with a
-current manifest, run only the second command.
+the shared manifest with the workspace root active. On a fresh checkout with
+a current manifest, run only the second command.
 
 ```sh
-julia --project=docs -e 'using Pkg; Pkg.resolve()'
-julia --project=docs -e 'using Pkg; Pkg.instantiate(; workspace=true)'
+julia --project -e 'using Pkg; Pkg.resolve()'
+julia --project -e 'using Pkg; Pkg.instantiate(; workspace=true)'
 ```
 
 Do **not** add Documenter to the package's own `[deps]` — it is a doc-build
@@ -276,7 +276,7 @@ jobs:
         with:
           delete-old-caches: false
       - name: Install dependencies
-        shell: julia --color=yes --project=docs {0}
+        shell: julia --color=yes --project {0}
         run: |
           using Pkg
           Pkg.instantiate(; workspace=true)

@@ -11,10 +11,16 @@ root manifest.
 
 ## Regression tests for existing packages
 
-Check the supported Julia versions and current test setup first. Keep a
-working legacy test target when older Julia versions need it. For a bug fix,
-run the new regression case against the original code and confirm that it
-fails for the expected reason. Repeat after the fix and run `Pkg.test()`.
+Check the supported Julia versions and the existing
+[test environment](https://pkgdocs.julialang.org/v1/creating-packages/#Test-specific-dependencies)
+before migrating it. Workspaces require Julia 1.12+. On Julia 1.11,
+`[sources]` can locate the checkout for a direct run, but the test project
+resolves separately. Julia 1.10 ignores both features. Keep a working legacy
+test target when needed and run `Pkg.test()` on each supported channel.
+
+For a bug fix, run the new regression case against the original code and
+confirm that it fails for the expected reason. Repeat after the fix and
+run `Pkg.test()`.
 
 For packages that start services or download models in `__init__`, configure
 the package's offline mode before importing it. Exercise requests with a
@@ -97,12 +103,15 @@ Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 MyPkg = {path = ".."}
 ```
 
-From the package root, resolve the test environment:
+After editing the project files, resolve the workspace with the package
+root active. This also keeps the local path correct on Julia 1.12.0.
 
 ```sh
-julia --project=test -e 'using Pkg; Pkg.resolve()'
+julia --project -e 'using Pkg; Pkg.resolve()'
 ```
 
+On a fresh checkout with a current workspace manifest, install the test
+dependencies with `julia --project=test -e 'using Pkg; Pkg.instantiate()'`.
 To add another test dependency later, run Pkg with `--project=test` as in
 the parallel runner example below.
 
@@ -123,7 +132,8 @@ end
 For fast local iteration from the repository root, run the test entry point
 directly in the test environment. Resolve the workspace first. A direct run
 uses the current working directory and can see packages from the global
-environment. Use `@__DIR__` for paths relative to a test file.
+environment. Check that `pathof(MyPkg)` points to the checkout. Use
+`@__DIR__` for paths relative to a test file.
 
 ```sh
 julia --project=test test/runtests.jl
@@ -135,13 +145,15 @@ Run the full package test workflow before merging and in CI:
 julia --project -e 'using Pkg; Pkg.test()'
 ```
 
-`Pkg.test()` runs `test/runtests.jl` in a fresh process with the test-specific
-dependencies. It can resolve compatible versions for the test environment;
-to require the existing resolution, pass `allow_reresolve=false`.
+`Pkg.test()` runs `test/runtests.jl` in a fresh process. If only the direct
+run passes, check for undeclared imports and working-directory assumptions.
+The workspace uses the shared root manifest. Follow the repository's
+manifest policy and check for unexpected changes after testing.
 
-Follow the repository's manifest policy. The workspace shares the root
-`Manifest.toml` with the test project. A separate `test/Manifest.toml` is
-unnecessary for this layout.
+For a legacy test environment, `allow_reresolve=false` (Julia 1.9+) makes
+`Pkg.test()` fail on compatibility conflicts that would otherwise trigger
+another resolution. This option still permits Pkg to create a missing
+manifest.
 
 For a focused check, make test files independently runnable and invoke the
 relevant file with `--project=test`. If selecting individual testsets or source
