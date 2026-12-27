@@ -83,3 +83,45 @@ julia --startup-file=no --project=benchmark benchmark/bench.jl
 
 Keep BenchmarkTools out of the package's runtime dependencies. Verify the
 package with [[testing-julia-package]] and `julia --project -e 'using Pkg; Pkg.test()'`.
+
+## Avoid converting an entire input array
+
+First establish the required arithmetic. With the example package,
+centering `UInt8[254, 0, 255]` in `UInt8` wraps the second difference
+to `2`. Converting the result afterward cannot recover `-254`.
+
+For a signed result from a dense `UInt8` vector, compare converting all
+the samples up front with supplying a signed baseline. Each difference
+fits in `Int16`. Both implementations should return the same baseline
+and values, and preserve the error on empty input.
+
+Use this block as `bench.jl` with either setup above. Both paths include
+the cost of constructing the result. On empty input the second function
+delegates to the first to preserve its error.
+
+```julia
+using BenchmarkTools, MyPkg
+@assert samefile(pathof(MyPkg), "src/MyPkg.jl")
+
+widen_samples(x::Vector{UInt8}) = MyPkg.center_signal(Int16.(x))
+
+function widen_baseline(x::Vector{UInt8})
+    isempty(x) && return widen_samples(x)
+    level = MyPkg.FixedLevel(Int16(first(x)))
+    return MyPkg.center_signal(x; baseline = level)
+end
+
+samples = repeat(UInt8[254, 0, 255, 1], 16_384)
+expected = widen_samples(samples)
+actual = widen_baseline(samples)
+@assert typeof(actual) === typeof(expected)
+@assert actual.baseline === expected.baseline === Int16(254)
+@assert eltype(actual.values) === Int16
+@assert actual.values == expected.values
+@assert actual.values[1:4] == Int16[0, -254, 1, -253]
+display(@benchmark widen_samples($samples))
+display(@benchmark widen_baseline($samples))
+```
+
+Include the conversion in each measurement. Check the returned element
+type and the input range again before applying this to other types.

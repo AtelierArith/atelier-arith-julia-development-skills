@@ -69,6 +69,7 @@ end
     center_signal(x; baseline=FirstSample())
 
 Subtract the baseline from each sample without modifying `x`.
+The subtraction follows Julia's promotion and overflow rules.
 Pass `FixedLevel(value)` to supply a baseline for an empty signal.
 The default `FirstSample()` throws `ArgumentError` for empty input.
 """
@@ -108,10 +109,23 @@ using Test
     @test eltype(fixed.values) === Float64
     @test x == [2, 5, 1]
 
+    samples = UInt8[254, 0, 255]
+    shifted = center_signal(samples; baseline = FixedLevel(Int16(first(samples))))
+    @test shifted.values == Int16[0, -254, 1]
+    @test eltype(shifted.values) === Int16
+    @test samples == UInt8[254, 0, 255]
+
     @test_throws ArgumentError center_signal(Float64[])
     @test isempty(center_signal(Float64[]; baseline = FixedLevel(0.0)).values)
 end
 ```
+
+Check the [arithmetic](https://docs.julialang.org/en/v1/manual/integers-and-floating-point-numbers/#Overflow-behavior)
+of narrow integer inputs. For `UInt8` samples, subtracting another
+`UInt8` can wrap. The test supplies an `Int16` baseline so every
+difference between two byte values fits. Converting the result after
+subtraction would be too late. See the package benchmarks in
+[[applying-julia-performance-tips]] to compare conversion costs.
 
 Keep internal helpers unexported. If a direct test of a helper adds coverage,
 import it explicitly with `using MyPkg: baseline_value`. Review compatibility
