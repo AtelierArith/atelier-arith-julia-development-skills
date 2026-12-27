@@ -1,0 +1,147 @@
+# Compare Julia array optimizations
+
+Run the experiment that matches the measured cost. Each section works on
+its own in a project with BenchmarkTools. Save the selected code as
+`arrays.jl` and run `julia --startup-file=no --project=. arrays.jl` from that
+project. To check the whole sequence, combine the examples in order.
+
+Use representative shapes and element types for the real comparison. Check
+values, axes, mutation and storage sharing before interpreting timings.
+Compare median time, allocated bytes and allocation counts.
+
+## Measure both directions of broadcast fusion
+
+```julia
+using BenchmarkTools, Random
+
+function split_error(x, center)
+    residual = x .- center
+    return abs2.(residual)
+end
+fused_error(x, center) = abs2.(x .- center)
+
+rng = Xoshiro(42)
+x = rand(rng, 512, 128)
+center = 0.25
+@assert isequal(split_error(x, center), fused_error(x, center))
+display(@benchmark split_error($x, $center))
+display(@benchmark fused_error($x, $center))
+
+weighted(x, logw) = x .* exp.(logw)
+function cached_weights(x, logw)
+    w = exp.(logw)
+    return x .* w
+end
+
+logw = rand(rng, size(x, 1))
+@assert isequal(weighted(x, logw), cached_weights(x, logw))
+display(@benchmark weighted($x, $logw))
+display(@benchmark cached_weights($x, $logw))
+```
+
+The first pair tests removing a matrix temporary. In the second pair the
+fused expression can repeat `exp` for every column. Inspect
+`Base.Broadcast.combine_axes(x, logw)` to see which axes it spans.
+Caching trades a vector allocation for fewer calls. Repeat with a single
+column to see how reuse affects the decision.
+
+## Separate dynamic setup from buffer reuse
+
+Use a dictionary to simulate a configuration boundary where the compiler
+cannot infer the stored types. This example uses dense `Float64` arrays
+and a `Float64` center.
+
+```julia
+using BenchmarkTools, InteractiveUtils, Random
+
+function errors_from_config(config)
+    x, center = config[:x], config[:center]
+    out = similar(x)
+    for i in eachindex(out, x)
+        out[i] = abs2(x[i] - center)
+    end
+    return out
+end
+
+function squared_errors!(out, x, center)
+    axes(out) == axes(x) || throw(DimensionMismatch("expected matching axes"))
+    for i in eachindex(out, x)
+        out[i] = abs2(x[i] - center)
+    end
+    return out
+end
+squared_errors(x, center) = squared_errors!(similar(x), x, center)
+errors_via_kernel(config) = squared_errors(config[:x], config[:center])
+
+x = rand(Xoshiro(42), 512, 128)
+center = 0.25
+config = Dict{Symbol,Any}(:x => x, :center => center)
+out = similar(x)
+expected = abs2.(x .- center)
+@assert isequal(errors_from_config(config), expected)
+@assert isequal(errors_via_kernel(config), expected)
+@assert squared_errors!(out, x, center) === out
+@assert isequal(out, expected)
+@code_warntype errors_from_config(config)
+@code_warntype squared_errors!(out, x, center)
+display(@benchmark errors_from_config($config))
+display(@benchmark errors_via_kernel($config))
+display(@benchmark squared_errors($x, $center))
+display(@benchmark squared_errors!($out, $x, $center))
+```
+
+Compare `errors_from_config` with `errors_via_kernel`. Both read the same
+configuration and allocate a result. Inspect the inferred element type and
+arithmetic in the loop. The call at the boundary can still use dynamic
+dispatch while the kernel specializes on its arguments. If the configuration
+has a fixed schema, also consider storing the fields in a concrete type.
+
+Compare `squared_errors` with `squared_errors!` to isolate result allocation.
+The caller must supply a correctly typed, writable buffer disjoint from the
+input. Every element is overwritten, so this benchmark can reuse `out`
+without resetting its contents. Keep the allocating method for callers
+that retain earlier results.
+
+Matching axes do not guarantee independent storage. For example, these two
+views overlap. A forward loop that writes directly from `src` to `dest`
+would read the previous iteration's result. If callers expect the values
+at entry, take a snapshot first.
+
+```julia
+a = [2.0, 3.0, 4.0, 5.0]
+src = view(a, 1:3)
+dest = view(a, 2:4)
+@assert axes(dest) == axes(src)
+squared_errors!(dest, copy(src), 0.0)
+@assert a == [2.0, 4.0, 9.0, 16.0]
+```
+
+Include the copy in the benchmark when the caller needs it. If multiple
+destination indices refer to the same element, even a snapshot of the
+source cannot give those indices independent results.
+
+## Compare a view with a copy
+
+For repeated reads of scattered elements, test whether
+[copying once](https://docs.julialang.org/en/v1/manual/performance-tips/#Copying-data-is-not-always-bad)
+improves locality enough to pay for the allocation. Scan the same selection
+once per threshold.
+
+```julia
+using BenchmarkTools, Random
+
+counts(data, cuts) = map(c -> count(>(c), data), cuts)
+rng = Xoshiro(42)
+data = rand(rng, 262_144)
+idx = randperm(rng, length(data))[1:65_536]
+for cuts in ([0.5], collect(0.05:0.05:0.95))
+    @assert counts(view(data, idx), cuts) == counts(data[idx], cuts)
+    display(@benchmark counts(view($data, $idx), $cuts))
+    display(@benchmark counts($data[$idx], $cuts))
+end
+```
+
+Compare the median time and memory for one scan and for 19 scans.
+`$data[$idx]` times the copy. Interpolating the whole slice as
+`$(data[idx])` would copy it before timing starts. Repeat with the caller's
+index pattern and check whether an independent snapshot is required.
