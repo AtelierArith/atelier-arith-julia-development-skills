@@ -88,8 +88,11 @@ makedocs(;
 
 - `modules = [MyPkg]` lets Documenter check that the manual includes the
   package's docstrings.
-- When Documenter can detect the Git remote, omit the `format` and `remotes`
-  lines to restore the default edit, repository and source links.
+- For a local build without a remote, keep both `format` and `remotes`.
+  With only `remotes = nothing`, the default
+  [HTML writer](https://github.com/JuliaDocs/Documenter.jl/blob/v1.20.0/src/html/HTMLWriter.jl#L542)
+  can still query Git for the edit branch. Omit both lines to restore
+  edit, repository and source links when the remote is available.
 - Add pages to `pages` as you create the corresponding files under `docs/src/`.
 - For publication, add the deployment step in Step 7.
 
@@ -187,6 +190,15 @@ end
 By default, `doctest(MyPkg)` checks docstrings and the manual under
 `docs/src/`, including the greeting above. Use `manual = false` to check
 only docstrings. It skips the greeting in `docs/src/index.md`.
+
+If a test warns `Unable to determine HTML(edit_link = ...)`, check the
+test summary and look for a separate `doctest failure` message. In
+[Documenter 1.20.0](https://github.com/JuliaDocs/Documenter.jl/blob/v1.20.0/src/doctest.jl#L75-L104),
+`doctest(MyPkg)` builds its own configuration and accepts no `format`
+keyword. It can run
+[`git remote show origin`](https://github.com/JuliaDocs/Documenter.jl/blob/v1.20.0/src/utilities/utilities.jl#L1011-L1027)
+even with `JULIA_PKG_OFFLINE=true`. Changing `docs/make.jl` affects the
+site build only.
 
 If a test passes directly but fails under ParallelTestRunner, check
 page metadata. [Documenter 1.20.0](https://github.com/JuliaDocs/Documenter.jl/blob/v1.20.0/src/doctests.jl)
