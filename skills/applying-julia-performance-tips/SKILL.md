@@ -137,8 +137,10 @@ setup. Save the inputs if they must be
   Use [`Val`](references/specialization.md#keep-varying-values-out-of-types) for values
   already known to inference when the compilation cost is justified.
 - With `using InteractiveUtils`, inspect `@code_warntype` on real arguments.
-  Trace a poorly inferred value to an expensive use. Small unions can be
-  efficient. Inspect the [accumulator inside the loop](references/specialization.md#keep-the-accumulator-type-stable)
+  Trace a poorly inferred value to an expensive use.
+  [Follow a small union through a branch](references/specialization.md#follow-a-small-union-through-a-branch)
+  before changing how missing values are stored. Inspect the
+  [accumulator inside the loop](references/specialization.md#keep-the-accumulator-type-stable)
   separately from the return type. Account for promotion and overflow.
   Use `zero(x)` for a branch that must return the same numeric type as `x`.
 - For [closures](references/closures.md), decide which updates must stay
