@@ -1,76 +1,136 @@
 ---
 name: creating-julia-app
-description: Use when you create a CLI written in Julia packages or MCP servers
+description: Use when building or testing a Julia command-line app with @main and Pkg Apps, exposing package executables, or packaging a Julia MCP server that uses stdio.
 ---
 
 # Creating a Julia app
 
-Apps are Julia packages that are intended to be run as "standalone programs" (by e.g. typing the name of the app in the terminal possibly together with some arguments or flags/options). This is in contrast to most Julia packages that are used as "libraries" and are loaded by other files or in the Julia REPL.
+Use the package layout from [[generating-julia-package]]. This example targets
+Julia 1.13 and uses [Pkg Apps](https://pkgdocs.julialang.org/v1/apps/).
+For an existing project, keep its package name, UUID and supported versions.
+Check that the target Julia supports the requested launcher.
 
-A Julia app is structured similar to a standard Julia library with the following additions:
+## Define the command
 
-A `@main` entry point in the package module (see the Julia help on `@main` for details)
-An `[apps]` section in the `Project.toml` file listing the executable names that the package provides.
-A very simple example of an app that prints the reversed input arguments would be:
+For a new `MyReverseApp` package, generate a UUID with
+`julia -E 'using UUIDs; string(uuid4())'` and replace the placeholder in
+`Project.toml`. In an existing package, merge the executable into `[apps]`.
+
+```toml
+name = "MyReverseApp"
+uuid = "<generated UUID>"
+version = "0.1.0"
+
+[apps]
+my-reverse = {}
+```
+
+Define the entry point in `src/MyReverseApp.jl`. Keep argument handling and
+output in a function that can be tested with buffers. Return a status code
+so a test can exercise an error without exiting the Julia process.
 
 ```julia
-# src/MyReverseApp.jl
 module MyReverseApp
 
-function (@main)(ARGS)
-    for arg in ARGS
-        print(stdout, reverse(arg), " ")
+function run_cli(args, out, err)
+    if isempty(args)
+        println(err, "usage: my-reverse TEXT...")
+        return 2
     end
-    return
+    println(out, join(reverse.(args), " "))
+    return 0
 end
 
-end # module
+(@main)(args) = run_cli(args, stdout, stderr)
+
+end
 ```
 
-```toml
-# Project.toml
+Keep command execution inside the entry point. Importing the package as a
+library should leave the caller's arguments and streams alone.
 
-# standard fields here
+## Run from the checkout
 
-[apps]
-reverse = {}
-```
-
-The empty table `{}` is to allow for giving metadata about the app. A package can define several apps, point an executable at a submodule, and set default Julia flags per app:
-
-```toml
-[apps]
-main-app = {}
-cli-app = { submodule = "CLI" }
-fast-app = { julia_flags = ["--threads=auto", "--optimize=2"] }
-```
-
-## Installing and running
-
-App support in Pkg is still experimental. Install the app with `Pkg.Apps.add` or `pkg> app add` (from a registry, a git URL, or a local path), or use `Pkg.Apps.develop` / `pkg> app develop` to run it live from a local checkout so edits are reflected immediately:
-
-```julia-repl
-pkg> app add MyReverseApp
-pkg> app add https://github.com/example/MyReverseApp.jl
-pkg> app develop path/to/MyReverseApp   # local path must be a git repository
-```
-
-Installing creates a shim in `~/.julia/bin`, which you must add to `PATH` yourself. After that, run the app by name:
+Use the [Julia command line](https://docs.julialang.org/en/v1/manual/command-line-interface/)
+from the package root. Pass the **package name** to `-m`. This tests the
+module's entry point without installing an executable.
 
 ```sh
-$ reverse some input string
- emos tupni gnirts
+julia --startup-file=no --project=. -m MyReverseApp some input string
 ```
 
-Manage installed apps with `pkg> app status`, `pkg> app update [name]`, and `pkg> app rm name`. An app runs with the same Julia executable that installed it; override that for all apps with the `JULIA_APPS_JULIA_CMD` environment variable.
+Expect `emos tupni gnirts` on stdout with a trailing newline and exit code
+zero. With no arguments, expect the usage message on stderr, empty stdout
+and exit code 2.
 
-Installing an app installs third-party code that will be executed when the app runs. Prefer a registry entry or an immutable tag/commit (`#v1.2.3`, or a commit SHA) over a mutable branch, and review the source before running an app you did not write.
+For automated tests, set up the test project using [[testing-julia-package]].
+Put these checks in `test/runtests.jl`.
 
-## MCP servers
+```julia
+using Test, MyReverseApp
 
-A Julia MCP server is an app that speaks JSON-RPC over stdio: it reads requests from stdin and writes responses to stdout. Use the same `@main` / `[apps]` structure so it can be installed and launched by name, and keep stdout reserved for protocol messages — send logs to stderr. See the [Model Context Protocol](https://modelcontextprotocol.io/) specification for the wire format.
+@testset "CLI" begin
+    out, err = IOBuffer(), IOBuffer()
+    @test MyReverseApp.run_cli(["two words", "日本語"], out, err) == 0
+    @test String(take!(out)) == "sdrow owt 語本日\n"
+    @test isempty(take!(err))
 
-Learn more:
+    @test MyReverseApp.run_cli(String[], out, err) == 2
+    @test isempty(take!(out))
+    @test String(take!(err)) == "usage: my-reverse TEXT...\n"
+end
+```
 
-- [Apps](https://pkgdocs.julialang.org/v1/apps/)
-- [Multiple Apps per Package](https://pkgdocs.julialang.org/v1/apps/#Multiple-Apps-per-Package)
+Run `julia --project -e 'using Pkg; Pkg.test()'`. Also test the actual process
+when argument parsing, exit status or stream routing is part of the contract.
+
+## Install the executable when requested
+
+For a trusted local checkout, run this from the package root. Development
+mode tracks edits to the local source.
+
+```sh
+julia --startup-file=no --project=. -e 'using Pkg; Pkg.Apps.develop(path="."); Pkg.Apps.status()'
+```
+
+With the default depot, the launcher goes under `~/.julia/bin`. With a
+custom depot, check `joinpath(first(DEPOT_PATH), "bin")`. Once this directory
+is on PATH, run the **executable name** from `[apps]`.
+
+```sh
+my-reverse some input string
+```
+
+- For a registered app, use `Pkg.Apps.add` with the actual package name and
+  version. For a trusted Git URL, use `Pkg.Apps.add(url=repo, rev=commit)`
+  with the repository URL and a reviewed commit ID. For a local Git repository,
+  `Pkg.Apps.add(path=".")` installs a snapshot.
+- Inspect installations with `pkg> app status`. Update a specific package
+  with `pkg> app update MyReverseApp` when it tracks a release. Remove the
+  example installation with `pkg> app rm MyReverseApp`.
+- Apps normally run with the Julia executable used for installation.
+  `JULIA_APPS_JULIA_CMD` overrides it for all apps using that environment.
+
+## Multiple executables
+
+Add entries to the same `[apps]` table. For a different entry point, set
+`submodule` to a submodule that defines its own `@main`. For example,
+if the package defines `MyReverseApp.CLI`, an alternative table could be
+
+```toml
+[apps]
+my-reverse = {}
+other-command = { submodule = "CLI" }
+threaded-command = { julia_flags = ["--threads=2"] }
+```
+
+Test each installed launcher to verify its submodule and Julia flags.
+
+## MCP over stdio
+
+For a [stdio MCP server](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports),
+keep stdout exclusively for protocol messages. Read requests from stdin,
+send each JSON-RPC message on its own line, flush responses and direct
+diagnostics to stderr. Use a client to verify initialization and one
+representative request through the actual launcher. Check that banners
+and diagnostics never appear in the protocol stream.
