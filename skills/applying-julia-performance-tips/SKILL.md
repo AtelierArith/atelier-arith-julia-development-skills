@@ -175,6 +175,7 @@ setup. Save the inputs if they must be
   and index arrays unchanged while the view is in use. A retained view can
   keep the entire parent alive. `@views` covers slices written directly in
   the annotated expression. Check for extra copies inside called functions.
+  Before changing an indexed update, [test repeated indices](references/array-benchmarks.md#check-repeated-indices-before-using-views).
   For repeated scans, [compare a view with one copy](references/array-benchmarks.md#compare-a-view-with-a-copy).
 - **[Traversal](references/array-benchmarks.md#match-loop-order-to-storage).**
   Start with `eachindex` for elementwise loops. For a dense Julia matrix,
