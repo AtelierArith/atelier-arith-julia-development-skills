@@ -120,8 +120,10 @@ end
 
 ## Run tests
 
-For fast local iteration, run the test entry point directly in the test
-environment:
+For fast local iteration from the repository root, run the test entry point
+directly in the test environment. Resolve the workspace first. A direct run
+uses the current working directory and can see packages from the global
+environment. Use `@__DIR__` for paths relative to a test file.
 
 ```sh
 julia --project=test test/runtests.jl
@@ -149,31 +151,58 @@ intended, so confirm the test summary reports the expected count.
 
 ## Optional: run independent test files in parallel
 
-For a large suite of independent files, add ParallelTestRunner to the test
-project:
+For a large suite of independent files, add
+[ParallelTestRunner.jl](https://juliatesting.github.io/ParallelTestRunner.jl/stable/)
+to the test project.
 
 ```sh
 julia --project=test -e 'using Pkg; Pkg.add("ParallelTestRunner")'
 ```
 
-Use its file autodiscovery in `test/runtests.jl`; remove manual `include` calls
-that assemble the suite:
+1. Record the current testsets and assertion counts. Move inline tests
+  into separate files before replacing `test/runtests.jl`. For the example
+  above, move the entire test block, including both imports, into
+  `test/cases/greet.jl`.
+2. Keep only independent test files under `test/cases/`. Each file must
+  import its own dependencies. Keep helper scripts and fixtures outside
+  this directory because discovery recurses into subdirectories.
+3. Use this entry point in `test/runtests.jl`. Remove manual `include` calls
+  that assemble the test suite. If the project already has a directory
+  dedicated to test cases, use that path.
 
 ```julia
 using MyPkg
-using ParallelTestRunner
+using ParallelTestRunner: find_tests, runtests
 
-runtests(MyPkg, ARGS)
+testsuite = find_tests(joinpath(@__DIR__, "cases"))
+isempty(testsuite) && error("No files discovered in test/cases")
+runtests(MyPkg, ARGS; testsuite)
 ```
 
-Each discovered test file runs in isolation and must load its own dependencies
-and define its own testsets. Pass runner options through `Pkg.test`:
+ParallelTestRunner 2.11 defaults to searching the current working directory.
+Anchoring discovery to `@__DIR__` prevents a direct run from collecting
+`src/`, documentation build scripts or unrelated Julia files.
+
+Compare the lists from both launch paths. Check that each intended test
+file appears exactly once. A successful `--list` only verifies discovery.
 
 ```sh
-julia --project -e 'using Pkg; Pkg.test(; test_args=["--jobs=4"])'
+julia --project=test test/runtests.jl --list
 julia --project -e 'using Pkg; Pkg.test(; test_args=["--list"])'
 ```
 
-Use parallel execution only when the test files are independent and the added
-runner is useful to the project. Keep `Pkg.test()` as the canonical full-suite
-check.
+For a focused local check, run a self-contained file directly.
+
+```sh
+julia --project=test test/cases/greet.jl
+```
+
+Exercise the workers, then check the standard full-suite invocation. Compare
+the results with the original suite. If tests depend on execution order,
+shared files, ports or mutable global state, isolate those resources before
+parallelizing.
+
+```sh
+julia --project -e 'using Pkg; Pkg.test(; test_args=["--jobs=4"])'
+julia --project -e 'using Pkg; Pkg.test()'
+```
