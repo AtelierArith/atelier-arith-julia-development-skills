@@ -156,6 +156,28 @@ For a legacy test environment, `allow_reresolve=false` (Julia 1.9+) makes
 another resolution. This option still permits Pkg to create a missing
 manifest.
 
+### Exercise bounds checks in optimized loops
+
+When changing indexing or `@inbounds`, rerun the relevant cases with
+[bounds checks](https://docs.julialang.org/en/v1/devdocs/boundscheck/) forced on.
+On Julia 1.13, [`Pkg.test()`](https://pkgdocs.julialang.org/v1/api/#Pkg.test)
+inherits the parent process's bounds setting. The
+[Pkg version in Julia 1.12.0](https://github.com/JuliaLang/Pkg.jl/blob/v1.12.0/src/Operations.jl#L2046)
+passed `--check-bounds=yes` by default. Make the setting explicit
+when comparing a direct workspace run with the package suite.
+
+```sh
+julia --check-bounds=yes --project=test test/runtests.jl
+julia --check-bounds=yes --project -e 'using Pkg; Pkg.test()'
+```
+
+Cover empty inputs, the first and last valid indices and any supported
+nonstandard axes. Assert the expected values as well. A wrong index can
+still be in bounds. Check shape errors before entering an unchecked loop.
+If a forced check fails, fix the indexing assumption and keep a regression
+test. Rerun the normal suite and use the caller's usual settings for timing
+with [[applying-julia-performance-tips]].
+
 ### Diagnose a missing workspace dependency
 
 If tests cannot load `MyPkg` or report that it lacks a dependency, first
