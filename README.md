@@ -41,9 +41,8 @@ mutation or memory use. If the bottleneck is unknown, start with profiling.
 
 ## Installation
 
-Each skill is a self-contained `<skill-name>/SKILL.md` folder, and that format
-is read natively by Claude Code, Codex, and OpenCode. Install it with whichever
-client you use; you do not need the others.
+Each skill lives in a folder containing `SKILL.md` and any supporting files.
+Install the whole folder for the clients you use.
 
 ### Claude Code
 
@@ -65,93 +64,71 @@ claude --plugin-url https://github.com/AtelierArith/atelier-arith-julia-developm
 
 ### Codex
 
-Codex loads local skills directly from `.agents/skills` directories — no plugin
-or marketplace registration needed. Install globally so the skills are
-available in every repository:
-
-```sh
-git clone https://github.com/AtelierArith/atelier-arith-julia-development-skills.git ~/.local/share/aa-jl
-mkdir -p ~/.agents/skills
-cp -R ~/.local/share/aa-jl/skills/. ~/.agents/skills/
-```
-
-To install only for one project, copy into that project's `.agents/skills`:
-
-```sh
-mkdir -p .agents/skills
-cp -R /path/to/atelier-arith-julia-development-skills/skills/. .agents/skills/
-```
-
-Codex follows symlinked skill folders, so you can track upstream instead of
-copying:
-
-```sh
-for d in ~/.local/share/aa-jl/skills/*/; do
-  ln -sfn "$d" ~/.agents/skills/"$(basename "$d")"
-done
-```
-
-Notes:
-
-- Codex scans `.agents/skills` from the current directory up to the repository
-  root, then `$HOME/.agents/skills`. Installed skills appear under `$`, `/skills`,
-  or the Skills sidebar.
-- Codex detects skill changes automatically; restart Codex if an update does not
-  appear.
-- `~/.agents/skills` is also one of OpenCode's skill locations, so this single
-  install works for both Codex and OpenCode. OpenCode additionally reads the
-  Claude-compatible locations (see below).
-
-For distribution as an installable plugin, the repository also ships a Codex
-plugin manifest at `.codex-plugin/plugin.json`; see the
-[Codex plugin docs](https://developers.openai.com/plugins) to package and
-publish it. The direct `.agents/skills` install above is simpler for personal
-use.
+[Codex discovers skills](https://learn.chatgpt.com/docs/build-skills) in
+`.agents/skills` from your working directory up to the repository root and
+in `$HOME/.agents/skills`. Use the [local installation](#install-local-skills)
+below for either scope. This repository also includes a
+[Codex plugin manifest](.codex-plugin/plugin.json) for
+[plugin distribution](https://developers.openai.com/plugins).
 
 ### OpenCode
 
-OpenCode has no plugin marketplace for skills — it discovers them directly from
-a few well-known directories, so you install by placing the skill folders where
-OpenCode looks.
+[OpenCode](https://opencode.ai/docs/skills/) reads the same `.agents/skills`
+directories. A single install works for both clients. OpenCode also reads
+`~/.claude/skills` and project-level `.claude/skills`. Check those locations
+before copying the same skills again.
 
-The simplest option is the Codex install above: OpenCode reads the same
-`~/.agents/skills` directory, so one install covers both. If you prefer an
-OpenCode-only global location, use `~/.config/opencode/skills`:
+### Install local skills
 
-```sh
-git clone https://github.com/AtelierArith/atelier-arith-julia-development-skills.git ~/.local/share/aa-jl
-mkdir -p ~/.config/opencode/skills
-cp -R ~/.local/share/aa-jl/skills/. ~/.config/opencode/skills/
-```
+Choose one destination. For a project install, run the commands from the
+project root. The examples use a POSIX shell.
 
-Project-scoped install (vendored into the repository you are working on). Both
-`.opencode/skills` and `.agents/skills` are read here; use `.agents/skills` if
-you also want Codex to see them:
+| Clients | User-wide | One project |
+| --- | --- | --- |
+| Codex and OpenCode | `$HOME/.agents/skills` | `.agents/skills` |
+| OpenCode only | `$HOME/.config/opencode/skills` | `.opencode/skills` |
 
-```sh
-mkdir -p .opencode/skills
-cp -R /path/to/atelier-arith-julia-development-skills/skills/. .opencode/skills/
-```
-
-To track upstream instead of copying, symlink each skill folder (OpenCode
-follows symlinks and a clone update is then picked up on restart):
+Clone the repository once. Reuse the checkout for updates.
 
 ```sh
-for d in ~/.local/share/aa-jl/skills/*/; do
-  ln -sfn "$d" ~/.config/opencode/skills/"$(basename "$d")"
-done
+git clone https://github.com/AtelierArith/atelier-arith-julia-development-skills.git "$HOME/.local/share/aa-jl"
 ```
 
-Notes:
+Set `skills_dir` to the chosen destination. The default copies self-contained
+folders, which you can commit for a project. For a personal installation
+that tracks the checkout, change `method=copy` to `method=link`. The loop
+leaves existing paths alone, including broken links. Review any skipped
+paths before switching methods.
 
-- OpenCode also reads `~/.claude/skills/` and `.claude/skills/` for
-  Claude-code compatibility. If you already installed these skills for Claude
-  Code, OpenCode picks them up automatically — do not copy them into
-  `~/.config/opencode/skills/` as well, since duplicate skill names across
-  locations can make discovery ambiguous.
-- A skill's directory name must match its `name` frontmatter field and be
-  unique across all discoverable locations.
-- Restart OpenCode after installing so it reloads the skill list.
+```sh
+(
+  set -eu
+  skills_dir="$HOME/.agents/skills"
+  method=copy
+  source_dir="$HOME/.local/share/aa-jl/skills"
+  test -d "$source_dir"
+  mkdir -p "$skills_dir"
+  for skill in "$source_dir"/*; do
+    [ -f "$skill/SKILL.md" ] || continue
+    target="$skills_dir/${skill##*/}"
+    if [ -e "$target" ] || [ -L "$target" ]; then
+      printf 'Keeping existing path %s\n' "$target"
+      continue
+    fi
+    case "$method" in
+      copy) cp -R "$skill" "$target" ;;
+      link) ln -s "$skill" "$target" ;;
+      *) printf 'Unknown method %s\n' "$method" >&2; exit 1 ;;
+    esac
+  done
+)
+```
+
+In Codex, type `$applying-julia-performance-tips` in the skill selector.
+In the OpenCode terminal, look for `applying-julia-performance-tips` in
+`/skills`. Restart the client if the list is stale. If a name is missing,
+check for `<skills_dir>/<skill-name>/SKILL.md` and confirm that any link
+points to the intended checkout.
 
 ## Updating
 
@@ -178,26 +155,30 @@ Run `/reload-plugins`, or start a new session, to load the update.
 
 ### Codex and OpenCode
 
-These installs are plain files, so pull the repository and re-place them.
-
-For a copied install, re-copy after pulling:
+Pull the latest changes into the original checkout.
 
 ```sh
-git -C ~/.local/share/aa-jl pull
-cp -R ~/.local/share/aa-jl/skills/. ~/.agents/skills/   # shared Codex + OpenCode location
-# for an OpenCode-only install instead:
-cp -R ~/.local/share/aa-jl/skills/. ~/.config/opencode/skills/
+git -C "$HOME/.local/share/aa-jl" pull --ff-only
 ```
 
-For a symlinked install, the links follow the clone, so a pull is enough:
+- **New skills** need their own directory or link. Rerun the
+  [installation loop](#install-local-skills) with the same destination and
+  method to add them.
+- **Linked skills** follow updates to existing files automatically.
+- **Copied skills** need refreshing. Compare local changes before replacing
+  a copy. For example, after reviewing the changes to Julia Performance Tips,
+  use the following command for its user-wide copy. Adjust the destination
+  and name for other copies.
 
 ```sh
-git -C ~/.local/share/aa-jl pull
+name=applying-julia-performance-tips
+target="$HOME/.agents/skills/$name"
+test -d "$target" && test ! -L "$target" &&
+  cp -R "$HOME/.local/share/aa-jl/skills/$name/." "$target/"
 ```
 
-Restart Codex / OpenCode so they reload the skill list. If you vendored the
-skills into a project (`.agents/skills` or `.opencode/skills`), pull and re-copy
-there, then commit the change.
+Review files removed or renamed upstream separately. Copying leaves old
+files in place. For a project install, review and commit the resulting diff.
 
 ## Repository Structure
 
