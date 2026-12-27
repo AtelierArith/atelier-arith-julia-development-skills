@@ -124,7 +124,7 @@ above lasts for one process. For several standalone examples, start in
 a new empty directory outside the package. Run this once in a POSIX shell.
 
 ```sh
-julia --startup-file=no --project=. -e 'using Pkg; Pkg.add("BenchmarkTools")'
+julia --startup-file=no --project=. -e 'using Pkg; Pkg.add("BenchmarkTools")' &&
 JULIA_LOAD_PATH='@:@stdlib' julia --startup-file=no --project=. -e '
     using BenchmarkTools
     @show VERSION Base.active_project() pkgversion(BenchmarkTools)
