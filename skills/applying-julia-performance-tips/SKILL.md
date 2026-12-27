@@ -159,8 +159,9 @@ For benchmarks that import a local package, [load the checkout](references/packa
   so the loop can specialize after one dispatch. Include setup in the
   benchmark when the caller pays for it.
 - Consider [separate methods](https://docs.julialang.org/en/v1/manual/performance-tips/#Break-functions-into-multiple-definitions)
-  for behavior that depends on argument types. Measure the effect.
-  Julia can already remove unreachable branches for known types.
+  for behavior that depends on argument types. Compare a branch and
+  [two methods in the same search](references/specialization.md#follow-a-small-union-through-a-branch).
+  Julia can remove unreachable branches for known types.
 - Assert the type of an untyped value only when the caller guarantees it.
   Inside a function, `v = entry::Float64` checks the value and can throw.
   A declaration like `v::Float64 = entry` converts values on assignment
