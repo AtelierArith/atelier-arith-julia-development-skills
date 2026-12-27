@@ -165,8 +165,11 @@ julia> MyPkg.greet()
 The docs build already runs [doctests](https://documenter.juliadocs.org/stable/man/doctests/).
 If `Pkg.test()` should also catch stale examples, follow [[testing-julia-package]].
 Merge the Documenter dependency and compatibility bound from Step 2 into
-`test/Project.toml`. For each doctest run by both commands, include packages
-imported by the example or its setup in **both** the docs and test projects.
+`test/Project.toml`. Keep `Test` and the package itself as direct test
+dependencies, as shown in [[testing-julia-package]]; workspace members do not
+inherit dependencies from the root project or from each other. For each doctest
+run by both commands, include packages imported by the example or its setup in
+**both** the docs and test projects.
 For example, a doctest that runs `using Tables` needs Tables in both
 `[deps]` sections, even if the package lists it as a weak dependency.
 
