@@ -98,18 +98,21 @@ analysis fail before it produces a report.
 using JET
 scale(x::Real, factor::Real) = x * factor
 process_factor(factor) = scale(2.0, factor)
-if JET.JET_AVAILABLE
+@show VERSION pkgversion(JET)
+if isdefined(JET, :JET_AVAILABLE) && !JET.JET_AVAILABLE
+    @warn "JET analysis unavailable" VERSION
+else
     display(@report_call process_factor("3"))
     display(@report_call process_factor(3))
-else
-    @warn "JET analysis unavailable" VERSION
 end
 ```
 
-Verify reports against the runtime reproduction. A clean analysis cannot rule
-out errors that depend on values. Loading a package executes top-level code
-and `__init__`. See [[profiling-julia-performance]] for tool setup and version
-support.
+Expect a missing method for `scale(::Float64, ::String)` and no such report
+for the integer. Check that analysis ran on both inputs. Older JET releases
+can lack the availability flag. Verify the report against the runtime
+reproduction. A clean analysis cannot rule out errors that depend on values.
+Loading a package executes top-level code and `__init__`. See
+[[profiling-julia-performance]] for tool setup and version support.
 
 ## Step 5: Narrow with logging and assertions
 
