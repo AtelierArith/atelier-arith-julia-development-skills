@@ -9,6 +9,7 @@ Run `julia --startup-file=no --project=. numbers.jl`.
 | Observation | What to check |
 | --- | --- |
 | An array comparison passes despite a bad element | [Norm and elementwise tolerances](#check-the-error-where-it-matters) |
+| `map` allocates more for some inputs | [The type of zero in a branch](#check-the-element-type-after-mapping) |
 | A shortcut changes rounding or overflows | [Quotients and squared magnitudes](#check-arithmetic-shortcuts-at-the-limits) |
 | A temporary holds just three values | [Widening in `sum`](#remove-a-tiny-array-without-changing-the-sum) |
 | A loop may reorder additions | [Reduction error with `@simd`](#check-a-reduction-before-enabling-simd) |
@@ -58,6 +59,51 @@ can expand. Choose tolerances from the caller's requirements.
   numbers, the less precise type can determine the relative tolerance.
   Changing one argument from `Float64` to `Float32` makes the last
   comparison pass with the same numerical values.
+
+## Check the element type after mapping
+
+Replace samples below a magnitude threshold with zero. The caller
+needs a new `Float32` vector. Check the scalar function and the
+array produced by `map` on inputs that exercise different branches.
+
+```julia
+using BenchmarkTools, InteractiveUtils
+
+gate(x) = abs(x) < 0.25f0 ? 0 : x
+typed_gate(x) = abs(x) < 0.25f0 ? zero(x) : x
+gate_samples(xs) = map!(gate, similar(xs), xs)
+
+@assert gate(0.125f0) === 0
+@assert typed_gate(0.125f0) === 0f0
+@code_warntype gate(0.125f0)
+@code_warntype typed_gate(0.125f0)
+
+for xs in (fill(0.5f0, 4096), repeat(Float32[0.5, 0.125], 2048))
+    original = map(gate, xs)
+    revised = map(typed_gate, xs)
+    output = gate_samples(xs)
+    @assert isequal(original, revised) && isequal(output, revised)
+    @assert eltype(output) === eltype(revised) === Float32
+    @show eltype(original) eltype(revised)
+    display(@benchmark map(gate, $xs))
+    display(@benchmark map(typed_gate, $xs))
+    display(@benchmark gate_samples($xs))
+end
+```
+
+- For `Float32` inputs, `gate` can return an `Int` or a `Float32`.
+  Using [`zero(x)`](https://docs.julialang.org/en/v1/base/numbers/#Base.zero)
+  keeps both branches in `Float32`. Check the type even when the
+  values compare equal.
+- On Julia 1.13.5, `map(gate, xs)` produced a `Vector{Float32}`
+  for the constant input and a `Vector{Real}` for the mixed input.
+  Compare allocations for each. Testing only the first input can
+  hide the extra work.
+- If callers depend on the scalar integer zero, keep `gate` and
+  specify the destination with [`map!`](https://docs.julialang.org/en/v1/base/collections/#Base.map!).
+  Both possible results fit in `Float32` here. The benchmark includes
+  allocating the output with `similar`. Check conversions and the
+  required element type before using this approach with other inputs.
 
 ## Check arithmetic shortcuts at the limits
 
