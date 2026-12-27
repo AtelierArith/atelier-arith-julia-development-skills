@@ -6,6 +6,17 @@ in a fresh process. Inspect specializations created by ordinary calls
 before running compiler diagnostics or benchmarks. Julia can compile
 additional method instances for the diagnostic or the benchmark itself.
 
+| Observation | What to check |
+| --- | --- |
+| A loop reads a global setting | [Read it once or on every iteration](#read-a-changing-global-once-per-call) |
+| A counter returns `Int` but dispatches inside the loop | [Field type and element type](#separate-a-fields-type-from-its-elements) |
+| The input contains `missing` | [The type after skipping `missing`](#follow-a-small-union-through-a-branch) |
+| A stored constructor appears as `DataType` | [`Type{T}` for the conversion target](#preserve-a-type-stored-as-a-callable) |
+| A method passes a function to a helper | [Specialization in the caller](#pass-a-callable-through-a-loop) |
+| Arguments are splatted into a call | [Mixed types and `Vararg` length](#keep-mixed-arguments-when-specializing-on-length) |
+| A size read at runtime becomes a type parameter | [The cost of `Val`](#keep-varying-values-out-of-types) |
+| A running total changes type | [The first update and the empty case](#keep-the-accumulator-type-stable) |
+
 ## Read a changing global once per call
 
 For a setting that stays fixed during one operation, pass it into the

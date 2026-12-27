@@ -9,6 +9,16 @@ Use representative shapes and element types for the real comparison. Check
 values, axes, mutation and storage sharing before interpreting timings.
 Compare median time, allocated bytes and allocation counts.
 
+| Observation | What to check |
+| --- | --- |
+| Broadcasting builds temporaries or repeats an expensive call | [Fusion and caching](#measure-both-directions-of-broadcast-fusion) |
+| A loop allocates after reading a configuration | [Function barriers and output reuse](#separate-dynamic-setup-from-buffer-reuse) |
+| A slice is scanned repeatedly | [A view and a single copy](#compare-a-view-with-a-copy) |
+| Transposing a matrix changes performance | [Strides and loop order](#match-loop-order-to-storage) |
+| Each item has a small fixed shape | [Views, `SVector` and scalar arithmetic](#try-a-fixed-size-inner-operation) |
+| An index comes from another array | [Checks before or inside the loop](#validate-indices-read-from-another-array) |
+| Threads write to different bits of a mask | [Independent writes before packing](#avoid-concurrent-writes-to-a-packed-mask) |
+
 ## Measure both directions of broadcast fusion
 
 ```julia
