@@ -1,52 +1,57 @@
 ---
 name: generating-julia-package
-description: Use when you create a new Julia package or project environment — choosing the layout, writing `Project.toml`/`src`, generating a UUID, adding dependencies — or prepare a package for registration
+description: Use when creating a Julia project environment or package, choosing a layout, writing Project.toml and src, generating a UUID, adding dependencies, or preparing for registration in General.
 ---
 
-# Creating a Julia Package
+# Create a Julia project or package
 
-## Project Environment
+Inspect the destination first. Preserve existing project files, UUIDs,
+dependencies, workspace members, source code and uncommitted changes.
+Use [[developing-julia-package]] for changes to an existing package.
 
-For a script, run Pkg in the script directory. Replace `Example` with the
-dependency you need. Pkg creates or updates `Project.toml` with the registered
-package UUID.
+## Create an environment for a script
+
+From the script directory, add the dependencies the script actually imports.
+Replace `Example` with a registered package. Pkg records the package UUID.
 
 ```sh
 julia --project=. -e 'using Pkg; Pkg.add("Example")'
 ```
 
-## Package Directory
+Run the script with the same project active. If the user wants a reusable
+module, create a package instead.
 
-If you want to create a reusable package or a larger scale script, you should create a "package directory".
+## Create a package in place by default
 
-### Choosing the layout
+For a request like "create package MyPkg", write `./Project.toml` and
+`./src/MyPkg.jl` directly in the current directory. Use a subdirectory
+only when the user explicitly requests one. Both `Pkg.generate` and the
+standard PkgTemplates workflow create a package subdirectory.
 
-**Default: in-place layout.** Create `./Project.toml` and `./src/MyPkg.jl` directly in the current working directory, with no subdirectory named after the package. Use this whenever the user asks to "create a package `MyPkg`" without further qualification.
-
-**Opt-in: subdirectory layout.** Only use this when the user explicitly asks for a subdirectory — for example "create the package under a new directory", "サブディレクトリを作って", "`MyPkg/` 配下に作って", or when the user is bootstrapping multiple packages side by side under a single workspace and a subdirectory is necessary to disambiguate them.
-
-Do NOT use `Pkg.generate("MyPkg")` for the in-place layout — it always creates a subdirectory. The in-place layout is the default and must be produced by hand-writing the files (see the steps below).
-
-### In-place layout (default, no subdirectory)
-
-To create `Project.toml` and `src/MyPkg.jl` directly in the current working directory:
-
-1. Generate a UUID for the `uuid` field of `Project.toml`:
+1. Choose a valid Julia module name. Replace `MyPkg` consistently, including
+   the filename and its capitalization. Generate a fresh UUID once for this
+   package.
 
    ```sh
    julia -E 'using UUIDs; string(uuid4())'
    ```
 
-2. Write `./Project.toml` with the package name and the UUID from step 1:
+2. Write `./Project.toml`. Replace the UUID placeholder with the value
+   from the command, using a single pair of quotes. Use the actual author
+   information or omit the optional `authors` field. Set the minimum Julia
+   version according to the support policy. This example targets Julia 1.13
+   and later 1.x releases.
 
    ```toml
    name = "MyPkg"
-   uuid = "43d6671a-6eab-408d-9ef9-8f584d9146fb"
-   authors = ["Your Name <you@example.com>"]
+   uuid = "<UUID for MyPkg goes here>"
    version = "0.1.0"
+
+   [compat]
+   julia = "1.13"
    ```
 
-3. Create `src/` if needed and write `./src/MyPkg.jl` with the module skeleton:
+3. Create `src/` if needed and write `./src/MyPkg.jl`.
 
    ```julia
    module MyPkg
@@ -57,72 +62,104 @@ To create `Project.toml` and `src/MyPkg.jl` directly in the current working dire
    end # module MyPkg
    ```
 
-4. Verify by loading the package from the current directory:
+4. Verify both the loaded path and the behavior from the package root.
+   This catches a different copy of the same package on the load path.
 
    ```sh
-   julia --project=. -e 'using MyPkg; println(MyPkg.greet())'
+   julia --project=. -e '
+       using MyPkg
+       @assert samefile(pathof(MyPkg), "src/MyPkg.jl")
+       @assert MyPkg.greet() == "Hello"
+   '
    ```
 
-To add tests next, follow [[testing-julia-package]].
+Follow [[testing-julia-package]] to add a workspace test project.
+Add runtime dependencies from the root and declare test-only dependencies
+in `test/Project.toml`.
 
-### Generate a complete package template (subdirectory layout only)
+## Create a subdirectory on explicit request
 
-The Pkg documentation recommends [PkgTemplates.jl](https://juliaci.github.io/PkgTemplates.jl/stable/)
-for repeatable package scaffolding, including optional docs and CI files. Use it
-when the user asks for a complete new package scaffold in a subdirectory; its
-normal generation workflow creates a package directory:
-
-```julia
-using Pkg
-Pkg.activate(; temp = true)
-Pkg.add("PkgTemplates")
-using PkgTemplates
-
-template = Template(dir = pwd())
-template("MyPkg")
-```
-
-For a minimal scaffold without template plugins, use `Pkg.generate` only when
-the user explicitly requests the subdirectory layout:
+Choose **one** method from the parent directory. Check that the destination
+is free first. For a minimal scaffold, use [Pkg](https://pkgdocs.julialang.org/v1/creating-packages/).
 
 ```sh
 julia -e 'using Pkg; Pkg.generate("MyPkg")'
 ```
 
-This will create:
+This creates `MyPkg/Project.toml` and `MyPkg/src/MyPkg.jl`.
 
-```sh
-$ tree
-.
-└── MyPkg
-    ├── Project.toml
-    └── src
-        └── MyPkg.jl
+For a scaffold with tests and CI, configure
+[PkgTemplates.jl](https://juliaci.github.io/PkgTemplates.jl/stable/user/).
+Replace the hosting account and authors. The example disables Git
+initialization. Review the default license and workflow plugins before
+generation.
 
-3 directories, 2 files
+```julia
+using Pkg
+Pkg.activate(; temp=true)
+Pkg.add("PkgTemplates")
+using PkgTemplates
+
+template = Template(;
+    dir=pwd(),
+    user="your-account",
+    authors=["Your Name <you@example.com>"],
+    julia=v"1.13",
+    plugins=[Tests(; project=true), !Git],
+)
+template("MyPkg")
 ```
 
-## Before registering the package
+For either generator, verify the local module from the parent directory.
+Generated APIs vary by tool and version.
 
-Registration in the General registry is not automatic; get these in order first.
+```sh
+julia --project=MyPkg -e 'using MyPkg; @assert samefile(pathof(MyPkg), "MyPkg/src/MyPkg.jl")'
+```
 
-- **Declare compatibility for every dependency.** Add a `[compat]` section to `Project.toml` with bounds for each dependency (and for `julia`). The registry's automatic merging expects compat entries for dependencies, and Aqua.jl can verify them:
+Enter `MyPkg/` before working on the generated files. Inspect the module
+and replace any placeholder tests with assertions against its real API.
+For example, PkgTemplates 0.7.63 with `Tests(; project=true)` creates a
+test project with `Test` alone. A direct run cannot load the local package
+in isolation. Follow [[testing-julia-package]] to add the root workspace
+entry, declare the local package in the test project and resolve the shared
+manifest. Check both direct and full test runs.
 
-  ```toml
-  [compat]
-  julia = "1.10"
-  SomeDep = "1.2, 2"
-  ```
+## Prepare for General registration
 
-- **Add quality checks to the test suite.** [Aqua.jl](https://github.com/JuliaTesting/Aqua.jl) runs automatable package checks — method ambiguities, undefined exports, unbound type parameters, stale dependencies, missing compat entries, and type piracy:
+- Review the [General AutoMerge guidelines](https://juliaregistries.github.io/RegistryCI.jl/stable/guidelines/)
+  for naming, repository URL, license, version, installation and loading.
+  Replace a development version such as `1.0.0-DEV` in `Project.toml` with
+  the intended release version before requesting registration.
+- Set upper-bounded [compatibility ranges](https://pkgdocs.julialang.org/v1/compatibility/)
+  for Julia and external dependencies. Match versions you can support.
+  For example, `Example = "0.5"` admits 0.5.x releases. Comma-separated
+  entries are a union of ranges.
+- For additional package checks, add [Aqua.jl](https://juliatesting.github.io/Aqua.jl/stable/)
+  to the test project. Set a compatibility bound there for the supported
+  version, such as `Aqua = "0.8"` for the 0.8 series.
 
-  ```julia
-  using Aqua
-  Aqua.test_all(MyPkg)
-  ```
+```sh
+julia --project=test -e 'using Pkg; Pkg.add("Aqua")'
+```
 
-  Add Aqua to the test project (see [[testing-julia-package]]) and declare it there, not in the package's runtime `[deps]`.
+Add these lines to `test/runtests.jl`, keeping existing tests. For a suite
+with automatic file discovery, use a separate test case instead.
 
-- **Run the full test suite**, e.g. `julia --project -e 'using Pkg; Pkg.test()'`; see [[testing-julia-package]] for setup and optional faster workflows.
+```julia
+using MyPkg, Aqua
+Aqua.test_all(MyPkg)
+```
 
-- **Register** through [Registrator.jl](https://github.com/JuliaRegistries/Registrator.jl) — the `@JuliaRegistrator register` comment on a commit or pull request, or the Registrator app. This opens a PR against [General](https://github.com/JuliaRegistries/General); register only once the version, `[compat]` bounds, and tests are green.
+Run the full suite from the package root.
+
+```sh
+julia --project -e 'using Pkg; Pkg.test()'
+```
+
+When the user requests registration, follow
+[Registrator.jl](https://github.com/JuliaRegistries/Registrator.jl).
+With the GitHub App enabled, an authorized maintainer can comment
+`@JuliaRegistrator register` on the release commit or a repository issue.
+Confirm the target revision and follow the resulting pull request in
+[General](https://github.com/JuliaRegistries/General).
