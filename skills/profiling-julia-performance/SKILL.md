@@ -155,6 +155,10 @@ load trusted packages because their initialization code runs.
 
 ## Investigate dynamic dispatch
 
+If the question is whether Julia specializes a method during normal use,
+inspect the method after the caller runs and before compiler diagnostics.
+See the specialization examples in [[applying-julia-performance-tips]].
+
 Use `using InteractiveUtils` and `@code_warntype` on a concrete call. Follow
 poorly inferred values to costly uses. A small union can be efficient.
 For deeper analysis, [JET.jl](https://aviatesk.github.io/JET.jl/stable/optanalysis/)
