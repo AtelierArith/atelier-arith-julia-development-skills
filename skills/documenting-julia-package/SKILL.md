@@ -150,29 +150,68 @@ julia> MyPkg.greet()
 ```
 ````
 
-- Definitions do not carry between blocks; give blocks the same label
-  (`jldoctest mylabel`) to share scope, or use `setup = :(...)` for short
-  definitions.
-- Filter non-deterministic output (timings, addresses, versions) with
-  `filter = r"..." => s"..."` or a page-level `DocTestFilters` in an `@meta`
-  block.
-- Doctests inside docstrings run only if their module is listed in `modules`.
-- Update outdated doctests deliberately with `doctest(MyPkg; fix = true)` (or
-  `makedocs(; doctest = :fix)`), then review the diff before committing.
+- Definitions do not carry between independent blocks. Give blocks the
+  same label (`jldoctest mylabel`) to share scope within a page, or use
+  `setup = :(...)` for short definitions.
+- Prefer deterministic inputs and outputs. If output contains a varying
+  address or timing, filter only that part with a block-level `filter` or
+  page-level `DocTestFilters`. Check that wrong results still fail.
+- Include the owning module in `makedocs`'s `modules` to check docstrings.
+  A page's `@meta` setup does not apply to docstrings inserted by `@docs`.
 
-To run doctests as part of the normal test suite, add Documenter to the test
-project (see [[testing-julia-package]]) and call `doctest` in
-`test/runtests.jl`; it behaves like a `@testset`:
+### Run manual examples in package tests
+
+The docs build already runs [doctests](https://documenter.juliadocs.org/stable/man/doctests/).
+If `Pkg.test()` should also catch stale examples, follow [[testing-julia-package]]
+and add Documenter to the test project from the repository root.
+
+```sh
+julia --project=test -e 'using Pkg; Pkg.add("Documenter")'
+```
+
+Include this test in `test/runtests.jl` or in an independent test file for
+an autodiscovered suite.
 
 ```julia
 using Test, Documenter, MyPkg
 
 @testset "MyPkg" begin
-    doctest(MyPkg; manual = false)  # manual = false checks docstrings only
+    doctest(MyPkg)
 end
 ```
 
-Run it with the other tests (see [[testing-julia-package]]).
+By default, `doctest(MyPkg)` checks docstrings and the manual under
+`docs/src/`, including the greeting above. Use `manual = false` to check
+only docstrings. It skips the greeting in `docs/src/index.md`.
+
+For a manual under `guide/`, use the explicit directory overload from
+`test/runtests.jl`. In [Documenter 1.20.0](https://github.com/JuliaDocs/Documenter.jl/blob/v1.20.0/src/doctest.jl),
+a string passed as the `manual` keyword can silently skip manual pages.
+
+```julia
+doctest(joinpath(@__DIR__, "..", "guide"), [MyPkg])
+```
+
+When setting up coverage, verify that a deliberately wrong expected value
+in a temporary copy of a manual page fails the test. Restore the correct
+value and rerun.
+
+If docstring examples depend on `MyPkg` being in scope, apply the same setup
+in both processes. After importing Documenter and MyPkg, place this line
+before `makedocs` in `docs/make.jl` and before `doctest` in the test file.
+
+```julia
+DocMeta.setdocmeta!(MyPkg, :DocTestSetup, :(using MyPkg); recursive = true)
+```
+
+For a quick local check, run the relevant test file in the resolved test
+environment. Run the full suite and build the HTML site separately before
+merging. Doctest success alone does not check page rendering or links.
+
+```sh
+julia --project -e 'using Pkg; Pkg.test()'
+julia --project=docs docs/make.jl
+```
 
 ## Step 7: Deploy to GitHub Pages
 
@@ -288,7 +327,9 @@ cannot confirm that GitHub permits the push to `gh-pages`.
   once the repository is available.
 - **Committing `docs/build/`.** Gitignore it; generated files belong on
   `gh-pages`, which Documenter manages.
-- **Editing doctest output by hand.** Let `doctest(MyPkg; fix = true)` regenerate
-  it, then inspect the diff; the fixer can rarely rewrite the wrong snippet.
+- **Unexpected doctest output.** Check for a regression before accepting a
+  changed result. For an intentional update, review existing edits before
+  running `doctest(MyPkg; fix = true)`. Inspect the resulting diff and
+  rerun the tests without `fix`.
 - **Unpinned Documenter.** A `[compat]` bound stops a new major release from
   breaking your build unexpectedly.
