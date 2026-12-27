@@ -1,6 +1,6 @@
 ---
 name: profiling-julia-performance
-description: Use when locating Julia runtime bottlenecks, tracing CPU time and allocations, or diagnosing dynamic dispatch with Profile, flamegraphs, @trace_dispatch, @code_warntype, JET.jl, or AllocCheck.jl.
+description: Use when locating Julia runtime bottlenecks, profiling CPU time or allocations, reading .mem files from --track-allocation, or diagnosing dynamic dispatch with Profile, flamegraphs, @trace_dispatch, @code_warntype, JET.jl or AllocCheck.jl.
 ---
 
 # Profiling Julia performance
@@ -143,6 +143,42 @@ remain. Check rounding against the caller's tolerance. Repeat the CPU
 profile with the new function and benchmark both versions with tracing
 off using [[applying-julia-performance-tips]]. A single `@time` is a
 quick check.
+
+### Read allocation totals by source line
+
+Start with `Profile.Allocs` for allocation sites and their callers.
+To investigate a `.mem` report, try
+[line tracking](https://docs.julialang.org/en/v1/manual/profile/#Line-by-Line-Allocation-Tracking)
+in a writable scratch directory. Save this as `lines.jl`.
+
+```julia
+using Profile
+
+function squared_loss(x, center)
+    return sum(abs2.(x .- center))
+end
+
+x = ones(4096)
+squared_loss(x, 0.25)
+Profile.clear_malloc_data()
+@assert squared_loss(x, 0.25) == 2304.0
+```
+
+```sh
+julia --startup-file=no --project=. --track-allocation=@ lines.jl
+```
+
+- [`--track-allocation=@`](https://docs.julialang.org/en/v1/manual/command-line-interface/)
+  selects source files under the current directory. Julia writes
+  reports beside the source files on exit. Open the new
+  `lines.jl.<pid>.mem` file, where `<pid>` is the process ID.
+- Read the cumulative bytes beside `return sum(...)`. The first call
+  warms the function. [`Profile.clear_malloc_data()`](https://docs.julialang.org/en/v1/stdlib/Profile/#Profile.clear_malloc_data)
+  resets the counters so the total covers one call. Repeat the last
+  line to see the total grow. A dash means no count was recorded there.
+- For this nonempty input, try `sum(v -> abs2(v - center), x)` on
+  the same line. Tracking changes code generation, so confirm the
+  result and measure allocations again with tracking off.
 
 ## Trace dynamic dispatch on Julia 1.12+
 
