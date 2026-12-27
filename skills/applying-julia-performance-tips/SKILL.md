@@ -84,10 +84,11 @@ run_transform(t::Transform) = map(t.apply, t.data)
   zero result for empty inputs. An explicit initial value can change the
   reduction algorithm on nonempty arrays. Measure both time and allocations.
   Adapt the zero to the result type and check rounding when the order changes.
-- **Slicing.** Use `view` or `@views` when aliasing the parent is appropriate.
-  Compare with a contiguous copy for repeated work on strided or scattered
-  data. Include the copy in the timing. A retained view can keep its entire
-  parent alive.
+- **Slicing.** Use a [view](https://docs.julialang.org/en/v1/base/arrays/#Base.view)
+  when sharing writes with the parent is appropriate. Keep the parent shape
+  and index arrays unchanged while the view is in use. A retained view can
+  keep the entire parent alive. `@views` covers slices written directly in
+  the annotated expression. Check for extra copies inside called functions.
 - **Traversal.** Use `eachindex` for elementwise loops. For dense Julia matrices
   traverse the first index in the inner loop, using `axes(A, 1)`. Check strides
   for views and transposes. For small fixed shapes, weigh StaticArrays.jl
@@ -200,6 +201,32 @@ The caller must supply a correctly typed, writable buffer disjoint from the
 input. Every element is overwritten, so this benchmark can reuse `out`
 without resetting its contents. Keep the allocating method for callers
 that retain earlier results.
+
+### Compare a view with a copy
+
+For repeated reads of scattered elements, test whether
+[copying once](https://docs.julialang.org/en/v1/manual/performance-tips/#Copying-data-is-not-always-bad)
+improves locality enough to pay for the allocation. This optional experiment
+for `bench.jl` scans the same selection once per threshold.
+
+```julia
+using BenchmarkTools, Random
+
+counts(data, cuts) = map(c -> count(>(c), data), cuts)
+rng = Xoshiro(42)
+data = rand(rng, 262_144)
+idx = randperm(rng, length(data))[1:65_536]
+for cuts in ([0.5], collect(0.05:0.05:0.95))
+    @assert counts(view(data, idx), cuts) == counts(data[idx], cuts)
+    display(@benchmark counts(view($data, $idx), $cuts))
+    display(@benchmark counts($data[$idx], $cuts))
+end
+```
+
+Compare the median time and memory for one scan and for 19 scans.
+`$data[$idx]` times the copy. Interpolating the whole slice as
+`$(data[idx])` would copy it before timing starts. Repeat with the caller's
+index pattern and check whether an independent snapshot is required.
 
 ## Check special cases before applying low-level changes
 
