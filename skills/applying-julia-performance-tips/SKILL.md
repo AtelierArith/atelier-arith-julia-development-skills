@@ -19,6 +19,7 @@ For an optimization, compare against the original implementation.
   Check expensive dependencies and `__init__` before adding a workload.
 - If the expensive part is unknown, locate it with [[profiling-julia-performance]].
   Check the algorithm and the amount of work before tuning an inner loop.
+  Resolve deprecation warnings on hot paths before taking final measurements.
 - For a known hot path, use the caller's input types, sizes, layout and thread
   settings. Warm up each variant. Run `@time` and `@allocated` inside a function
   for a quick check. Distinguish the required result from temporary storage.
@@ -135,6 +136,61 @@ affects the decision.
 Interpolate external inputs with `$`. For a mutating benchmark, reset state
 per sample, e.g. `@benchmark sort!(v) setup=(v = copy($input)) evals=1` for
 a vector `input`. Include setup in the timed expression if callers pay for it.
+
+### Separate dynamic setup from buffer reuse
+
+Append this experiment to `bench.jl` to test a function barrier. The example
+uses dense `Float64` arrays and a `Float64` center. The dictionary simulates a
+configuration boundary where the compiler cannot infer the stored types.
+
+```julia
+using InteractiveUtils
+
+function errors_from_config(config)
+    x, center = config[:x], config[:center]
+    out = similar(x)
+    for i in eachindex(out, x)
+        out[i] = abs2(x[i] - center)
+    end
+    return out
+end
+
+function squared_errors!(out, x, center)
+    axes(out) == axes(x) || throw(DimensionMismatch("expected matching axes"))
+    for i in eachindex(out, x)
+        out[i] = abs2(x[i] - center)
+    end
+    return out
+end
+squared_errors(x, center) = squared_errors!(similar(x), x, center)
+errors_via_kernel(config) = squared_errors(config[:x], config[:center])
+
+config = Dict{Symbol,Any}(:x => x, :center => center)
+out = similar(x)
+expected = fused_error(x, center)
+@assert isequal(errors_from_config(config), expected)
+@assert isequal(errors_via_kernel(config), expected)
+@assert squared_errors!(out, x, center) === out
+@assert isequal(out, expected)
+@code_warntype errors_from_config(config)
+@code_warntype squared_errors!(out, x, center)
+display(@benchmark errors_from_config($config))
+display(@benchmark errors_via_kernel($config))
+display(@benchmark squared_errors($x, $center))
+display(@benchmark squared_errors!($out, $x, $center))
+```
+
+Compare `errors_from_config` with `errors_via_kernel`. Both read the same
+configuration and allocate a result. Inspect the inferred element type and
+arithmetic in the loop. The call at the boundary can still use dynamic
+dispatch while the kernel specializes on its arguments. If the configuration
+has a fixed schema, also consider storing the fields in a concrete type.
+
+Compare `squared_errors` with `squared_errors!` to isolate result allocation.
+The caller must supply a correctly typed, writable buffer disjoint from the
+input. Every element is overwritten, so this benchmark can reuse `out`
+without resetting its contents. Keep the allocating method for callers
+that retain earlier results.
 
 ## Check special cases before applying low-level changes
 
