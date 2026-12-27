@@ -1,6 +1,7 @@
 # Check Julia timings and allocations
 
-Choose one example. Save it as `trials.jl` in a project with BenchmarkTools
+Choose one example. Save it as `trials.jl` in a
+[project with BenchmarkTools](../SKILL.md#reuse-a-benchmark-project)
 and run `julia --startup-file=no --project=. trials.jl`. Keep Julia and
 package versions and measurement settings fixed for each comparison.
 

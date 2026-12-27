@@ -11,10 +11,8 @@ When Julia tasks call BLAS, [check both thread counts](https://docs.julialang.or
 With one OpenBLAS thread, each Julia thread runs its own call. Higher
 OpenBLAS settings use a shared pool. Other backends can behave differently.
 
-Save this as `products.jl` in a benchmark project with BenchmarkTools.
-For a standalone run, use a new scratch directory and run
-`julia --startup-file=no --project=. -e 'using Pkg; Pkg.add("BenchmarkTools")'`
-there first.
+Save this as `products.jl` in a [project with BenchmarkTools](../SKILL.md#reuse-a-benchmark-project).
+For a standalone run, use a new scratch directory.
 
 Each product owns its output. `fill(similar(b), batch)` would give every
 job the same buffer. Index buffers by work item because a task can

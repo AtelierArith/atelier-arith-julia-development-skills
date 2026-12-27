@@ -64,7 +64,8 @@ on accuracy, mutation and memory. Choose the example that matches the cost.
 Use [BenchmarkTools.jl](https://juliaci.github.io/BenchmarkTools.jl/stable/manual/)
 in a benchmark environment. Keep it out of the package's runtime
 dependencies. For a standalone check, save this example as `bench.jl`
-and run it in a temporary environment.
+in a scratch directory. Run it in a temporary environment or
+[reuse a benchmark project](#reuse-a-benchmark-project).
 
 ```sh
 julia --startup-file=no -e 'using Pkg; Pkg.activate(; temp=true); Pkg.add("BenchmarkTools"); include("bench.jl")'
@@ -114,6 +115,31 @@ for the copy too. Check for shared storage in nested arrays.
 A local seeded generator makes inputs repeatable for the same Julia
 setup. Save the inputs if they must be
 [identical across versions](https://docs.julialang.org/en/v1/stdlib/Random/#Reproducibility).
+
+### Reuse a benchmark project
+
+The [temporary environment](https://pkgdocs.julialang.org/v1/environments/#Temporary-environments)
+above lasts for one process. For several standalone examples, start in
+a new empty directory outside the package. Run this once in a POSIX shell.
+
+```sh
+julia --startup-file=no --project=. -e 'using Pkg; Pkg.add("BenchmarkTools")'
+JULIA_LOAD_PATH='@:@stdlib' julia --startup-file=no --project=. -e '
+    using BenchmarkTools
+    @show VERSION Base.active_project() pkgversion(BenchmarkTools)
+'
+```
+
+Keep `Project.toml` and `Manifest.toml` together. Save one example at
+a time there and run its `--project=.` command in a fresh process.
+For the reduction, use `julia --startup-file=no --project=. bench.jl`.
+
+By default, Julia's [environment stack](https://docs.julialang.org/en/v1/manual/code-loading/#Environment-stacks)
+can load BenchmarkTools from a shared environment even before the
+project file named by `Base.active_project()` exists. The `JULIA_LOAD_PATH`
+prefix limits the second command to the active project and standard
+libraries. Prefix a script command the same way to check its dependencies.
+For benchmarks that import a local package, [load the checkout](references/package-benchmarks.md).
 
 ## Improve [type inference](https://docs.julialang.org/en/v1/manual/performance-tips/#Type-inference)
 

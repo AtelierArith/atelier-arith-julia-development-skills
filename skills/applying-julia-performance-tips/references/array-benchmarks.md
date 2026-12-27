@@ -2,7 +2,7 @@
 
 Choose one experiment that matches the measured cost. The fixed-size
 and threaded examples have their own commands. For the others, save
-the Julia code as `arrays.jl` in a project with BenchmarkTools and run
+the Julia code as `arrays.jl` in a [project with BenchmarkTools](../SKILL.md#reuse-a-benchmark-project) and run
 `julia --startup-file=no --project=. arrays.jl`.
 
 Use representative shapes and element types for the real comparison. Check
