@@ -118,9 +118,10 @@ run_transform(t::Transform) = map(t.apply, t.data)
 @assert run_transform(Transform(abs2, Float32[-2, 3])) == Float32[4, 9]
 ```
 
-- If reading an untyped value, assert its type only at a boundary with a known
-  contract. An expression like `v::Float64` checks the type and can throw.
-  A conversion can change the value.
+- Assert the type of an untyped value only when the caller guarantees it.
+  Inside a function, `v = entry::Float64` checks the value and can throw.
+  A declaration like `v::Float64 = entry` converts values on assignment
+  and can change the result.
 - If setup chooses a type at runtime, pass the constructed value to a separate
   [kernel](https://docs.julialang.org/en/v1/manual/performance-tips/#kernel-functions).
   Dispatch once at this boundary so the loop can specialize. Split behavior
