@@ -5,6 +5,15 @@ required accuracy and the caller's ownership of buffers or mutable
 numbers before timing. Run the benchmarks in a development environment
 with BenchmarkTools. The last example also uses MutableArithmetics.
 
+| Observation | What to check |
+| --- | --- |
+| An array comparison passes despite a bad element | [Norm and elementwise tolerances](#check-the-error-where-it-matters) |
+| A shortcut changes rounding or overflows | [Quotients and squared magnitudes](#check-arithmetic-shortcuts-at-the-limits) |
+| A temporary holds just three values | [Widening in `sum`](#remove-a-tiny-array-without-changing-the-sum) |
+| A loop may reorder additions | [Reduction error with `@simd`](#check-a-reduction-before-enabling-simd) |
+| Tiny floating-point values affect throughput | [Subnormal handling on one thread](#isolate-changes-to-subnormal-handling) |
+| Large integers allocate inside a loop | [Private `BigInt` buffers](#reuse-a-private-bigint-accumulator) |
+
 ## Check the error where it matters
 
 For approximate results, check whether the error bound applies to the

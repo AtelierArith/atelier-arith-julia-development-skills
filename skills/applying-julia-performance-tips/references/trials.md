@@ -4,6 +4,13 @@ Choose one example. Save it as `trials.jl` in a project with BenchmarkTools
 and run `julia --startup-file=no --project=. trials.jl`. Keep Julia and
 package versions and measurement settings fixed for each comparison.
 
+| Observation | What to check |
+| --- | --- |
+| A trial reports zero bytes despite occasional copies | [Separate branches and a full cycle](#find-allocations-that-a-trial-can-hide) |
+| A call looks too fast or includes a large copy | [Constant folding and setup costs](#check-what-the-call-includes) |
+| Each call mutates its input | [Setup and evaluations per sample](#reset-mutable-inputs-between-samples) |
+| A small speedup disappears on the next run | [Paired trials in alternating order](#compare-the-variation-between-runs) |
+
 ## Find allocations that a trial can hide
 
 A trial with a zero allocation estimate can include calls that allocate.
