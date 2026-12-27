@@ -1,6 +1,6 @@
 ---
 name: applying-julia-performance-tips
-description: Use when applying Julia Performance Tips to review or optimize a specific function or loop, reduce allocations, improve type stability or compare strategies for specialization, broadcasting, array access, SIMD, BLAS or I/O.
+description: Use when applying Julia Performance Tips to review or optimize a function or loop, benchmark changes with BenchmarkTools.jl, reduce allocations or investigate type stability, specialization, broadcasting, array access, SIMD, BLAS or I/O.
 ---
 
 # Applying Julia Performance Tips
