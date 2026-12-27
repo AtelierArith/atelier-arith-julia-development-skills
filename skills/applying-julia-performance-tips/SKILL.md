@@ -246,6 +246,6 @@ follow [[testing-julia-package]] and run `julia --project -e 'using Pkg; Pkg.tes
 
 Report the Julia and BenchmarkTools versions, inputs and benchmark
 boundaries. Give the median time, estimated bytes and allocation count
-before and after the change. Recheck the caller's workload. If the
-difference is within run-to-run variation, say so and prefer the simpler
-implementation.
+before and after the change. [Check variation between runs](references/trials.md#compare-the-variation-between-runs)
+and recheck the caller's workload. If the difference is within that
+variation, say so and prefer the simpler implementation.

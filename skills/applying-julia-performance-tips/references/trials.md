@@ -169,3 +169,56 @@ display(@benchmark sort_rows!(copy.($input)) evals=1)
   later samples. Check the original after benchmarking.
 - If two rows should refer to the same vector, `copy.(input)` would
   break that relationship. Recreate the required sharing in setup.
+
+## Compare the variation between runs
+
+If the caller only needs a count, compare creating a temporary mask
+with counting directly. Use `Float64` inputs here. Decide how to handle
+missing values before applying the change more widely. For
+`[1, missing]` and a cutoff of zero, `mask_count` returns `missing`
+and `direct_count` throws a `TypeError`.
+
+```julia
+using BenchmarkTools, Random, Statistics
+
+mask_count(xs, c) = sum(xs .> c)
+direct_count(xs, c) = count(>(c), xs)
+
+function measure_count(f, xs, c)
+    trial = @benchmark $f($xs, $c) evals=1 samples=200 seconds=0.5
+    return (; ns=time(median(trial)), bytes=memory(trial),
+            allocations=allocs(trial), samples=length(trial))
+end
+
+xs = rand(Xoshiro(42), 65_536)
+cutoff = 0.25
+for x in (xs, Float64[], [cutoff, NaN, Inf, -Inf])
+    @assert direct_count(x, cutoff) === mask_count(x, cutoff)
+end
+
+ratios = map(1:6) do k
+    first, second = isodd(k) ? (mask_count, direct_count) : (direct_count, mask_count)
+    a = measure_count(first, xs, cutoff)
+    b = measure_count(second, xs, cutoff)
+    before, after = isodd(k) ? (a, b) : (b, a)
+    @show k before after
+    after.ns / before.ns
+end
+@show median(ratios) extrema(ratios)
+```
+
+- The assertions warm both methods on the same data. Alternate the
+  measurement order to check whether the second method tends to win
+  regardless of which one runs first.
+- Compare the median times **within each pair**. A ratio below one
+  means the candidate took less time. A ratio of 0.8 means a 20%
+  reduction in time. Report allocated bytes and counts separately.
+- Look at all six ratios. Their range describes variation between
+  runs. To see variation within a trial, add `display(trial)` before
+  the return in `measure_count` during a separate diagnostic run.
+- To check the noise level, give `direct_count` the same body as
+  `mask_count` and repeat in a fresh process. If the original difference
+  is comparable to that variation, report the timing as inconclusive.
+- Repeat with representative inputs, then recheck the surrounding
+  workload. A caller that reuses the mask would lose useful work
+  if the change removed it.
