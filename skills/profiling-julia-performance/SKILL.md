@@ -145,21 +145,25 @@ using InteractiveUtils, JET
 apply_first(fs, x) = first(fs)(x)
 fs = Any[sin]
 @code_warntype apply_first(fs, 1.0)
-if JET.JET_AVAILABLE
+@show VERSION pkgversion(JET)
+if isdefined(JET, :JET_AVAILABLE) && !JET.JET_AVAILABLE
+    @warn "JET analysis unavailable" VERSION
+else
     display(@report_opt apply_first(fs, 1.0))
     display(@report_opt apply_first([sin], 1.0))
-else
-    @warn "JET analysis unavailable" VERSION
 end
 ```
 
-Compare the call through an `Any` element with the concrete vector of functions.
-Check whether the reported call actually runs frequently in your profile.
-For possible exceptions, use `@report_call` as described in [[debugging-julia]].
+Look for runtime dispatch through the `Any` element. The concrete vector
+of functions should remove that report. Check whether the reported call
+runs frequently in the profile. For possible exceptions, use `@report_call`
+as described in [[debugging-julia]].
 
-JET depends on Julia compiler internals. If `JET.JET_AVAILABLE` is false,
-report that analysis was unavailable. An empty result in this case provides
-no evidence about dispatch. If tool dependencies conflict with the project,
+Check [JET's Julia compatibility](https://aviatesk.github.io/JET.jl/stable/#Julia-compatibility-and-versioning).
+JET 0.9.18 and 0.9.20 lack `JET_AVAILABLE`, so the example checks for the
+flag before reading it. If the flag is false or analysis fails, report the
+versions and the failure. Only interpret an empty report after confirming
+that the analysis ran. If tool dependencies conflict with the project,
 analyze the local package from a separate tooling environment.
 
 ## Check a kernel with an allocation constraint
