@@ -187,6 +187,20 @@ For a legacy test environment, `allow_reresolve=false` (Julia 1.9+) makes
 another resolution. This option still permits Pkg to create a missing
 manifest.
 
+### Diagnose a deprecation seen only in the suite
+
+A direct test run can be silent while `Pkg.test()` reports a deprecated
+call. Julia [defaults to `--depwarn=no`](https://docs.julialang.org/en/v1/manual/command-line-interface/).
+The [test process on Julia 1.13.5](https://github.com/JuliaLang/Pkg.jl/blob/8c3561a3eb6afbfedf178edb5fb5799071c57b47/src/Operations.jl#L2878)
+uses `--depwarn=yes` by default.
+
+To see the warning locally, run
+`julia --depwarn=yes --project=test test/runtests.jl`.
+For a stack trace, try
+`julia --depwarn=error --project -e 'using Pkg; Pkg.test()'`.
+This can also fail on a dependency's deprecated call. Identify the
+caller, check compatibility and rerun the normal suite after the fix.
+
 ### Exercise bounds checks in optimized loops
 
 When changing indexing or `@inbounds`, rerun the relevant cases with

@@ -28,7 +28,12 @@ For an optimization, compare against the original implementation.
   Use `--trace-eval=full` only when the source can safely appear in logs.
 - If the expensive part is unknown, locate it with [[profiling-julia-performance]].
   Check the algorithm and the amount of work before tuning an inner loop.
-  Resolve deprecation warnings on hot paths before taking final measurements.
+- Check for [deprecated calls](https://docs.julialang.org/en/v1/manual/performance-tips/#Fix-deprecation-warnings)
+  with `julia --startup-file=no --depwarn=yes --project=. workload.jl`.
+  Substitute the actual script. With warnings enabled, Julia can look
+  up the caller on each invocation even when it prints a warning only
+  once. Test the suggested replacement on supported Julia versions.
+  Restore the caller's warning settings before timing both versions.
 - For a known hot path, use the caller's input types, sizes, layout and thread
   settings. Warm up each variant. Run `@time` and `@allocated` inside a function
   for a quick check. Distinguish the required result from temporary storage.
