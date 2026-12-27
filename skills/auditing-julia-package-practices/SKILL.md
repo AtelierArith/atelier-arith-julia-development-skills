@@ -50,6 +50,10 @@ julia --startup-file=no --project=. -e '
   for an empty directory. Follow the [code loading rules](https://docs.julialang.org/en/v1/manual/code-loading/)
   when both `JuliaProject.toml` and `Project.toml` exist or the project
   uses version-specific manifests.
+- To identify the selected manifest, run `julia --startup-file=no --project=. -e 'using Pkg; Pkg.status(; mode=Pkg.PKGMODE_MANIFEST)'`
+  in the relevant project. Confirm that the path in the status header
+  exists. Even without a manifest, Pkg can print the intended path
+  and list dependency names without versions.
 - `p.ispackage` describes metadata. A named project can still be missing
   its source entry point. Verify loading separately for trusted code.
   A script environment can legitimately have no package name.

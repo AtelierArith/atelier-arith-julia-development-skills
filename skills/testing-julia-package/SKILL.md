@@ -135,11 +135,15 @@ target and its unused extras. If a package is no longer in the root
 `[deps]`, `[weakdeps]` or `[extras]`, remove its root `[compat]` entry
 too. Pkg rejects a bound for an undeclared package.
 
-After the migration, resolve and test again. Inspect
-`julia --project=test -e 'using Pkg; Pkg.status()'` for unexpected
-versions. A retained manifest can mask a missing constraint. If the
-project supports fresh resolution, check a separate copy without a
-manifest and leave the working manifest intact.
+After the migration, resolve and test again. Inspect the active workspace
+manifest with `julia --startup-file=no --project=test -e 'using Pkg; Pkg.status(; mode=Pkg.PKGMODE_MANIFEST)'`.
+Confirm the file named in the status header exists and check the resolved
+versions. If the project maintains [version-specific manifests](https://pkgdocs.julialang.org/v1/toml-files/#Different-Manifests-for-Different-Julia-versions),
+repeat on each supported Julia minor release that uses one.
+
+A retained manifest can mask a missing constraint. If the project
+supports fresh resolution, check a separate copy without a manifest
+and leave the working manifest intact.
 
 On a fresh checkout with a current workspace manifest, install the test
 dependencies with `julia --project=test -e 'using Pkg; Pkg.instantiate()'`.
@@ -250,6 +254,13 @@ julia --startup-file=no --project=test -e '
 Expect the checkout's `src/MyPkg.jl`, version and runtime dependencies.
 Check the exact Julia release and which project changed.
 
+- **Missing manifest entry.** The query can fail if `MyPkg` or `Test`
+  is missing from the manifest, even when `Pkg.status` lists the name.
+  Resolve from the root. If a migration stops at `All dependencies are pinned`,
+  work in a clean copy. Try reapplying an existing
+  [version pin](https://pkgdocs.julialang.org/v1/api/#Pkg.pin) on a registered
+  direct dependency of the root. Verify that the original versions and pins
+  are intact and repeat the query.
 - **Missing runtime dependency.** On Julia 1.12.0 and 1.12.7,
   `Pkg.add` at the root can leave the new name out of `pkg.dependencies`
   even when the root import succeeds. `Pkg.instantiate()` can preserve
