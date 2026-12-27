@@ -291,11 +291,12 @@ from `agents/openai.yaml`.
    ---
    ```
 
-2. Update the lists in this README and `AGENTS.md`, including the repository
-   tree above. For Codex, you can supply a distinct display name and a
-   starter prompt in `agents/openai.yaml`. Include `$<skill-name>` in that
-   prompt.
-3. Bump the plugin version in the [Claude Code manifest](.claude-plugin/plugin.json)
+2. Add `agents/openai.yaml` with a distinct display name, short
+   description and starter prompt. Include the exact `$<skill-name>` token
+   in that prompt.
+3. Update the lists in this README and `AGENTS.md`, including the repository
+   tree above.
+4. Bump the plugin version in the [Claude Code manifest](.claude-plugin/plugin.json)
    and [Codex manifest](.codex-plugin/plugin.json). Set both `metadata.version`
    and the `aa-jl` entry's `version` in the
    [marketplace](.claude-plugin/marketplace.json) to the same value.
