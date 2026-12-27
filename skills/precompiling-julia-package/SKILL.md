@@ -162,6 +162,33 @@ precompilation or cache cost. If the change has no reproducible benefit,
 check input types, workload placement and preferences that disable workloads.
 Remove speculative additions.
 
+### If docs or tests still precompile packages
+
+Check which project is active and which packages appear in the log.
+A shared workspace manifest can include dependencies used only by
+`docs` or `test`.
+
+[`Pkg.precompile(; workspace=true)`](https://pkgdocs.julialang.org/v1/api/#Pkg.precompile)
+requests the whole workspace. Check the exact Julia release. In a test
+workspace on [Julia 1.12.7](https://github.com/JuliaLang/julia/blob/v1.12.7/base/precompilation.jl),
+that command at the root prepared the package but skipped dependencies
+unique to `docs` and `test`. On Julia 1.12.0, 1.13.1 and 1.13.5 it
+prepared both members in the same layout.
+
+To prepare a specific member, activate it directly after resolving the
+workspace. From the root, run the command for the project you need.
+
+```sh
+julia --project=docs -e 'using Pkg; Pkg.precompile()'
+julia --project=test -e 'using Pkg; Pkg.precompile()'
+```
+
+Match the Julia version and flags used by the target process. For example,
+a run with forced bounds checks can require a separate cache. Use
+`julia --check-bounds=yes --project=test -e 'using Pkg; Pkg.precompile()'`
+for that setting. Rerun the original command and check the log. For a
+failure caused by output captured in a doctest, see [[documenting-julia-package]].
+
 ### If another import causes recompilation
 
 Call the affected function before and after the extra import. Compare

@@ -226,6 +226,27 @@ julia --project -e 'using Pkg; Pkg.test()'
 julia --project=docs docs/make.jl
 ```
 
+### If a doctest fails only on the first run
+
+Inspect the evaluated output. If a `using` line shows `Precompiling packages...`
+and the same build passes unchanged on a second run, check the cache.
+This can happen when a doctest first loads an optional dependency.
+Reproduce it in a separate Julia depot or a clean CI run. Leave the
+user's cache intact.
+
+If the import just prepares the example, use
+[block-level setup](https://documenter.juliadocs.org/stable/man/doctests/#Block-level-setup-and-teardown-code).
+For example, change the opening fence to
+`` ```jldoctest; setup = :(using Tables) ``.
+[Documenter 1.20.0](https://github.com/JuliaDocs/Documenter.jl/blob/v1.20.0/src/doctests.jl)
+evaluates setup before capturing output. Keep `julia> using MyPkg, Tables`
+in the example if readers need to see the imports.
+
+If the example checks the import itself or the load order matters,
+prepare the relevant project with [[precompiling-julia-package]] instead.
+Match the bounds settings used by the test process. Rebuild the site
+and rerun the full suite. Confirm that a wrong result still fails.
+
 ## Step 7: Deploy to GitHub Pages
 
 For publication, append this call after `makedocs` in `docs/make.jl`. Replace
