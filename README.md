@@ -234,7 +234,8 @@ from `agents/openai.yaml`.
     │       ├── io.md
     │       ├── numbers.md
     │       ├── package-benchmarks.md
-    │       └── specialization.md
+    │       ├── specialization.md
+    │       └── trials.md
     ├── auditing-julia-package-practices/
     │   ├── SKILL.md
     │   └── agents/openai.yaml

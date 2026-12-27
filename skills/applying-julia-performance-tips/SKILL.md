@@ -72,8 +72,12 @@ display(@benchmark with_initial($samples, $center))
 display(@benchmark guarded($samples, $center))
 ```
 
-Compare median time, allocated bytes and allocation counts. An explicit
-initial value can change the reduction algorithm on nonempty arrays.
+Compare median time and allocation estimates. With BenchmarkTools 1.8.0,
+a trial keeps the smallest byte count and the smallest allocation count
+across samples. A zero can [hide occasional copies](references/trials.md).
+Measure branches separately and time a representative batch.
+
+An explicit initial value can change the reduction algorithm on nonempty arrays.
 Adapt the zero to the result type. Repeat with representative input sizes.
 Match the caller's [Julia options](https://docs.julialang.org/en/v1/manual/command-line-interface/).
 Forcing bounds checks can change which reduction runs faster.
@@ -258,7 +262,8 @@ tolerances from the caller's requirements, especially near zero.
 For a package change,
 follow [[testing-julia-package]] and run `julia --project -e 'using Pkg; Pkg.test()'`.
 
-Report the Julia version, input, benchmark boundaries, before/after median
-time, allocated bytes and allocation counts. Recheck the caller's workload.
-If the difference is within run-to-run variation, say so and prefer the
-simpler implementation.
+Report the Julia and BenchmarkTools versions, inputs and benchmark
+boundaries. Give the median time, estimated bytes and allocation count
+before and after the change. Recheck the caller's workload. If the
+difference is within run-to-run variation, say so and prefer the simpler
+implementation.
