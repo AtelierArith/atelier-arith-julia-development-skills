@@ -193,8 +193,9 @@ run_transform(t::Transform) = map(t.apply, t.data)
   with that flag. Test [subnormal handling](references/numbers.md#isolate-changes-to-subnormal-handling)
   in a separate process. The setting affects the current thread.
 - **Arithmetic.** Consider `abs2(z)` for squared magnitudes and `div`, `fld`
-  or `cld` for integer division with the intended rounding. Verify result types
-  and extreme values. For narrow integers, try
+  or `cld` for integer division with the intended rounding. Check result types
+  and [extreme values](references/numbers.md#check-arithmetic-shortcuts-at-the-limits).
+  For narrow integers, try
   [widening a scalar](references/package-benchmarks.md#avoid-converting-an-entire-input-array)
   before subtraction. Check the promoted type and the range of results.
   When [removing a small array](references/numbers.md#remove-a-tiny-array-without-changing-the-sum)

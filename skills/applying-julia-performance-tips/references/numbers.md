@@ -29,6 +29,46 @@ Check axes before broadcasting a comparison because singleton dimensions
 can expand. Choose both tolerances from the caller's requirements, including
 an absolute tolerance near zero when appropriate.
 
+## Check arithmetic shortcuts at the limits
+
+Choose the rounding rule for an integer quotient before timing.
+For signed integers, [`div`](https://docs.julialang.org/en/v1/base/math/#Base.div)
+rounds toward zero, [`fld`](https://docs.julialang.org/en/v1/base/math/#Base.fld)
+rounds down and [`cld`](https://docs.julialang.org/en/v1/base/math/#Base.cld)
+rounds up. For example, use `cld(n, 2)` to count groups of two when
+the last group may be incomplete. The final loop checks whether
+squaring both sides preserves a magnitude comparison.
+
+```julia
+using Test
+
+@test (div(-7, 3), fld(-7, 3), cld(-7, 3)) == (-2, -3, -2)
+@test (div(7, 3), fld(7, 3), cld(7, 3)) == (2, 2, 3)
+n = Int64(2)^53 + 1
+@test cld(n, 2) == Int64(2)^52 + 1
+@test ceil(Int64, n / 2) == cld(n, 2) - 1
+@test_throws DivideError div(1, 0)
+@test_throws DivideError div(typemin(Int), -1)
+
+for limit in (1e-200, 1e200)
+    z = complex(2 * limit, 0.0)
+    @test abs(z) > limit
+    @test abs2(z) == abs2(limit)
+end
+```
+
+- For this `n`, `n / 2` has already rounded down to an integer-valued
+  `Float64` by the time `ceil` runs. The count misses the last group.
+  Check the result type and
+  [division errors](https://docs.julialang.org/en/v1/manual/integers-and-floating-point-numbers/#Division-errors)
+  when changing the calculation.
+- Use [`abs2(z)`](https://docs.julialang.org/en/v1/base/math/#Base.abs2)
+  when the caller needs the squared magnitude. Replacing
+  `abs(z) > limit` with `abs2(z) > abs2(limit)` can change the
+  comparison. Here both squares round to zero for the small limit
+  and overflow to infinity for the large one. Check negative limits
+  and values close to the threshold too.
+
 ## Remove a tiny array without changing the sum
 
 In a hot loop, try removing a temporary such as `[a, b, c]`. Check
