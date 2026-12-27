@@ -135,12 +135,22 @@ manifest. Check both direct and full test runs.
   for Julia and external dependencies. Match versions you can support.
   For example, `Example = "0.5"` admits 0.5.x releases. Comma-separated
   entries are a union of ranges.
-- For additional package checks, add [Aqua.jl](https://juliatesting.github.io/Aqua.jl/stable/)
-  to the test project. Set a compatibility bound there for the supported
-  version, such as `Aqua = "0.8"` for the 0.8 series.
+- For additional package checks, merge [Aqua.jl](https://juliatesting.github.io/Aqua.jl/stable/)
+  into the existing tables in `test/Project.toml`. This example targets
+  Aqua 0.8.
+
+```toml
+[deps]
+Aqua = "4c88cf16-eb10-579e-8560-4a9242c79595"
+
+[compat]
+Aqua = "0.8"
+```
+
+Resolve the shared manifest from the workspace root.
 
 ```sh
-julia --project=test -e 'using Pkg; Pkg.add("Aqua")'
+julia --project -e 'using Pkg; Pkg.resolve()'
 ```
 
 Add these lines to `test/runtests.jl`, keeping existing tests. For a suite

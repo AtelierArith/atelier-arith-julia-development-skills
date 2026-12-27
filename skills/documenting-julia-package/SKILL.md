@@ -162,11 +162,12 @@ julia> MyPkg.greet()
 ### Run manual examples in package tests
 
 The docs build already runs [doctests](https://documenter.juliadocs.org/stable/man/doctests/).
-If `Pkg.test()` should also catch stale examples, follow [[testing-julia-package]]
-and add Documenter to the test project from the repository root.
+If `Pkg.test()` should also catch stale examples, follow [[testing-julia-package]].
+Merge the Documenter entry from Step 2 into the existing `[deps]` in
+`test/Project.toml`. Resolve the shared manifest from the workspace root.
 
 ```sh
-julia --project=test -e 'using Pkg; Pkg.add("Documenter")'
+julia --project -e 'using Pkg; Pkg.resolve()'
 ```
 
 Include this test in `test/runtests.jl` or in an independent test file for
