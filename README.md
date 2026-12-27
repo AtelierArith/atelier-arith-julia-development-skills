@@ -13,7 +13,7 @@ Plugin containing Julia development skills for **Claude Code**, **Codex**, and *
 - `documenting-julia-package` — build and publish package docs with Documenter.jl (makedocs, doctests, GitHub Pages)
 - `fixing-julia-exports` — remove internal-only exports and trim a package's public API
 - `precompiling-julia-package` — measure and reduce compile latency with PrecompileTools.jl
-- `applying-julia-performance-tips` — apply the [Julia manual’s Performance Tips](https://docs.julialang.org/en/v1/manual/performance-tips/) to optimize a known hot path and benchmark the result
+- `applying-julia-performance-tips` — apply the [Julia manual’s Performance Tips](https://docs.julialang.org/en/v1/manual/performance-tips/) to review a known hot path or measure an optimization
 - `profiling-julia-performance` — diagnose runtime slowness, type instability, and allocations with Profile, JET.jl, and AllocCheck.jl
 - `debugging-julia` — find the cause of exceptions and wrong results non-interactively (stack traces, @code_typed, JET)
 - `creating-julia-app` — create Julia command-line apps with `@main` and `[apps]`
@@ -30,7 +30,9 @@ Plugin containing Julia development skills for **Claude Code**, **Codex**, and *
 
 In Codex, type `$` and search for `applying-julia-performance-tips`.
 The plugin and links into this checkout can show the `aa-jl:` prefix.
-Select the function or include its source with a request like this one.
+Select the function or include its source. For a review, try asking
+“Where might this function allocate temporary arrays? Show how to check
+without editing the package.” For a change, specify the comparison.
 
 ```text
 Reduce temporary arrays in this function.

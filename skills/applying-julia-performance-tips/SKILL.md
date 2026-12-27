@@ -1,16 +1,39 @@
 ---
 name: applying-julia-performance-tips
-description: Use when applying the Julia manual's Performance Tips to review or optimize a known hot path, including type stability, specialization, captured variables, function barriers, preallocation, views, broadcast fusion, memory order, numerical accuracy, SIMD, BLAS threading and backends, I/O and distributed calls.
+description: Use when applying Julia Performance Tips to review or optimize a specific function or loop, reduce allocations, improve type stability or compare strategies for specialization, broadcasting, array access, SIMD, BLAS or I/O.
 ---
 
 # Applying Julia Performance Tips
 
-Use the [Julia manual's Performance Tips](https://docs.julialang.org/en/v1/manual/performance-tips/)
-to choose one change that addresses an observed cost. For a review, identify
-the relevant code, explain the cost and propose a way to test the hypothesis.
-For an optimization, compare against the original implementation.
+Apply the [Julia manual's Performance Tips](https://docs.julialang.org/en/v1/manual/performance-tips/)
+to one representative call. Start with the caller's goal and constraints
+on accuracy, mutation and memory. Choose the example that matches the cost.
+
+- **Review.** Point to the expression, explain the suspected cost and
+  suggest a measurement. For example, `sum(abs2.(x .- c))` can build a
+  temporary array. Compare allocated bytes with a mapped reduction.
+  Label unmeasured effects as hypotheses.
+- **Optimize.** Record a baseline, change one thing and check the result
+  against the original before timing. Include work the caller still
+  needs, such as copying an input or allocating an independent result.
+  Check whether the change meets the caller's goal.
 
 ## Decide what to measure
+
+- For slow repeated calls with no known cause, use [[profiling-julia-performance]].
+  Check the algorithm and the amount of work before tuning an inner loop.
+- For a known hot path, match the caller's input types, sizes, layout and
+  thread settings. Warm up each variant. For a quick check, run `@time`
+  and `@allocated` inside a function. Distinguish the required result
+  from temporary storage.
+  For surprisingly small timings or allocation counts, [check what the call
+  includes](references/trials.md#check-what-the-call-includes).
+- For a [local package benchmark](references/package-benchmarks.md), check
+  that Julia loads the intended checkout and dependency versions. Use the
+  existing benchmark project when available. A fresh temporary environment
+  can resolve different versions even when it tracks the same source tree.
+
+### Check startup and diagnostic costs
 
 - Separate startup, `using`, the first call and repeated calls. Investigate
   load and compilation costs in fresh processes with [[precompiling-julia-package]].
@@ -29,23 +52,12 @@ For an optimization, compare against the original implementation.
   Each location marks the start of a top-level expression. Inspect the last
   location and profile the call it makes. The trace gives no per-call timings.
   Use `--trace-eval=full` only when the source can safely appear in logs.
-- If the expensive part is unknown, locate it with [[profiling-julia-performance]].
-  Check the algorithm and the amount of work before tuning an inner loop.
 - Check for [deprecated calls](https://docs.julialang.org/en/v1/manual/performance-tips/#Fix-deprecation-warnings)
   with `julia --startup-file=no --depwarn=yes --project=. workload.jl`.
   Substitute the actual script. With warnings enabled, Julia can look
   up the caller on each invocation even when it prints a warning only
   once. Test the suggested replacement on supported Julia versions.
   Restore the caller's warning settings before timing both versions.
-- For a known hot path, use the caller's input types, sizes, layout and thread
-  settings. Warm up each variant. Run `@time` and `@allocated` inside a function
-  for a quick check. Distinguish the required result from temporary storage.
-  For surprisingly small timings or allocation counts, [check what the call
-  includes](references/trials.md#check-what-the-call-includes).
-- For a [local package benchmark](references/package-benchmarks.md), check
-  that Julia loads the intended checkout and dependency versions. Use the
-  existing benchmark project when available. A fresh temporary environment
-  can resolve different versions even when it tracks the same source tree.
 
 ## Benchmark a change
 
@@ -244,8 +256,9 @@ tolerances from the caller's requirements, especially near zero.
 For a package change,
 follow [[testing-julia-package]] and run `julia --project -e 'using Pkg; Pkg.test()'`.
 
-Report the Julia and BenchmarkTools versions, inputs and benchmark
-boundaries. Give the median time, estimated bytes and allocation count
-before and after the change. [Check variation between runs](references/trials.md#compare-the-variation-between-runs)
-and recheck the caller's workload. If the difference is within that
-variation, say so and prefer the simpler implementation.
+When reporting measurements, include Julia and BenchmarkTools versions,
+inputs and benchmark boundaries. Give median time, estimated bytes and
+allocation count before and after. [Check variation between runs](references/trials.md#compare-the-variation-between-runs)
+and recheck the caller's workload. If a timing difference is within
+that variation, say so. Report any memory savings separately. Prefer
+the simpler implementation when neither metric improves.
