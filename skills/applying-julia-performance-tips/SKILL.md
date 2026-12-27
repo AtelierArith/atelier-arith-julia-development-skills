@@ -285,8 +285,12 @@ converts values on assignment, so check which types the original setter accepts.
   Prove every index valid before using `@inbounds`. Check matching axes,
   offsets and empty inputs with `julia --check-bounds=yes`. Use `@simd` only when
   iteration reordering is safe, including for overlapping views and reductions.
-  Check numerical requirements before relaxing IEEE behavior with `@fastmath`
-  or flushing subnormals to zero.
+- **Floating point.** Check numerical requirements before using `@fastmath`
+  or flushing subnormals to zero. Keep checks for nonfinite values outside
+  `@fastmath`. Compare with an implementation that omits the macro.
+  The `--math-mode=ieee` flag can leave [macro rewrites](https://github.com/JuliaLang/julia/blob/v1.13.5/base/fastmath.jl)
+  in place. On Julia 1.13.5, `@fastmath isfinite(Inf)` returns `true` even
+  with that flag.
 - **Arithmetic.** Consider `abs2(z)` for squared magnitudes and `div`, `fld`
   or `cld` for integer division with the intended rounding. Verify result types
   and extreme values. For allocation-heavy BigInt or BigFloat computations,
@@ -350,9 +354,32 @@ cores.
 ## Verify the change
 
 Compare values, types, axes, input mutation and aliasing against the original.
-Use the project's numerical tolerances and cover relevant edge cases such as
-empty arrays, nonfinite values and signed zero. For a package change, follow
-[[testing-julia-package]] and run `julia --project -e 'using Pkg; Pkg.test()'`.
+Cover empty arrays, nonfinite values and signed zero. Use
+[`isequal`](https://docs.julialang.org/en/v1/base/base/#Base.isequal) when
+signed zeros must compare differently and NaNs should compare equal.
+
+For approximate results, check whether the error bound applies to the
+whole array or to each element. Array [`isapprox`](https://docs.julialang.org/en/v1/base/math/#Base.isapprox)
+uses a norm by default. Here regrouping additions changes the second
+value from `1.0` to `0.0` and still passes the array comparison.
+
+```julia
+using LinearAlgebra
+
+x = [1e16, 1e16]
+y = [0.0, -1e16]
+z = [0.0, 1.0]
+original = (x .+ y) .+ z
+reordered = x .+ (y .+ z)
+@assert original[2] == 1.0 && reordered[2] == 0.0
+@assert isapprox(original, reordered; rtol=1e-8, atol=0.0)
+@assert !all(isapprox.(original, reordered; rtol=1e-8, atol=0.0))
+```
+
+Check axes before broadcasting a comparison because singleton dimensions
+can expand. Choose both tolerances from the caller's requirements, including
+an absolute tolerance near zero when appropriate. For a package change,
+follow [[testing-julia-package]] and run `julia --project -e 'using Pkg; Pkg.test()'`.
 
 Report the Julia version, input, benchmark boundaries, before/after median
 time, allocated bytes and allocation counts. Recheck the caller's workload.
