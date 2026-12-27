@@ -5,9 +5,11 @@ description: Use when you review an existing or in-progress Julia package agains
 
 # Audit Julia package practices
 
-Review the package against the practices in this skill collection. The task is
-an audit: inspect the package, cite evidence, and suggest changes. Do not edit
-the package under review unless the user separately asks for fixes.
+Review the package against the practices in this skill collection. Inspect
+the package, cite evidence and suggest changes. Keep the checkout unchanged
+unless the user asks for fixes. Use a separate copy of the revision under
+review for checks that generate files or resolve dependencies. Include any
+local changes the user wants reviewed.
 
 ## Reviewing multiple repositories
 
@@ -24,82 +26,107 @@ for existing fixes before proposing a change.
 
 ## Establish the package and its Julia target
 
-Start at the package root and inspect its instructions, project metadata, and
-layout:
+Read `AGENTS.md` and other applicable instructions. Identify the package
+root, workspace members, manifests and CI workflows. In a monorepo, match
+each job's working directory and `--project` option to the code it exercises.
 
 ```sh
-rg --files --hidden -g '!.git/**' -g '!Manifest.toml' -g '!**/.DS_Store'
+rg --files --hidden -g '!.git' -g '!.DS_Store'
 ```
 
-Read `AGENTS.md` and other applicable project instructions before evaluating
-conventions. Read `Project.toml` to identify the package name, dependencies,
-compatibility bounds, workspace projects, and declared Julia support. Evaluate
-the package against its declared compatibility range as well as Julia 1.13
-practices; do not recommend syntax that exceeds its minimum supported Julia
-version without calling out the compatibility impact.
+From each relevant project directory, inspect the selected metadata without
+importing the target package. This example uses Julia 1.13's
+[`Pkg.project()`](https://pkgdocs.julialang.org/v1/api/#Pkg.project).
+
+```sh
+julia --startup-file=no --project=. -e '
+    using Pkg
+    p = Pkg.project()
+    @show VERSION p.path isfile(p.path) p.name p.uuid p.version p.ispackage
+'
+```
+
+- Check that the file exists. Julia can report a prospective project path
+  for an empty directory. Follow the [code loading rules](https://docs.julialang.org/en/v1/manual/code-loading/)
+  when both `JuliaProject.toml` and `Project.toml` exist or the project
+  uses version-specific manifests.
+- `p.ispackage` describes metadata. A named project can still be missing
+  its source entry point. Verify loading separately for trusted code.
+  A script environment can legitimately have no package name.
+- Compare the actual dependencies, compatibility bounds and workspace
+  setup with the declared Julia support. Check the minimum version before
+  recommending a Julia 1.13 feature. Record any versions left untested.
 
 ## Audit areas
 
-Check only the areas that apply to this package. Use the corresponding skill as
-the detailed standard; avoid reporting the same issue under multiple headings.
+Check only the areas that apply to the package. Use the corresponding
+skill for details and report each underlying issue once.
 
 ### Package structure and dependencies
 
-- Confirm the root `Project.toml` and `src/<PackageName>.jl` form a loadable
-  package, with focused source files and a clear module entry point.
+- Confirm that the active project and `src/<PackageName>.jl` identify the
+  same package. For a trusted checkout, check the loaded file with
+  `pathof(MyPkg)` after importing the actual package.
 - Check that runtime, test, documentation, and tooling dependencies are
   declared in the appropriate projects rather than mixed into `[deps]`.
 - For Julia 1.13 development, look for a `[workspace]` that includes applicable
   `test`, `docs`, or `benchmark` projects. Each project must declare the
-  packages it imports; workspace projects do not inherit root dependencies.
+  packages it imports. Workspace projects do not inherit root dependencies.
 - Check dependency and Julia compatibility bounds, especially before
   registration or release.
 
 ### API and implementation
 
 - Check whether exports and `public` declarations match the documented API.
-  Tests should primarily exercise public behavior; import internal helpers
-  explicitly when direct tests are justified.
+  Use [[fixing-julia-exports]] to check downstream compatibility. Verify
+  public behavior first and import any tested internal helper explicitly.
 - Look for Julia-idiomatic multiple dispatch, clear configuration and result
   types, useful docstrings, and actionable exceptions.
-- Check that performance-sensitive code is inside functions and that measured
-  bottlenecks—not guesses—drive optimization. Separate steady-state runtime
-  issues from first-load and first-call latency.
-- If the package has slow first use, look for measurements before precompile
-  workloads and for representative, low-cost workloads without side effects.
+- For a performance report, separate import and first-call costs from warm
+  calls with [[precompiling-julia-package]]. Check that precompile workloads
+  are representative, inexpensive and free of external side effects.
+- Use [[profiling-julia-performance]] to locate hot code. Treat a slice,
+  an abstract field or an inference warning as a hypothesis. To report a
+  measured regression, compare the same workload and results with a baseline
+  using [[applying-julia-performance-tips]]. Record input types, sizes,
+  Julia version, timings and allocations.
 
 ### Tests, docs, and tooling
 
-- Check that `test/runtests.jl` and its test environment are reproducible, and
-  that a full `Pkg.test()` path exists. Treat parallel runners and focused test
-  selection as optional tooling, not substitutes for the full suite.
-- Check that user-facing APIs have documentation and that Documenter builds
-  and doctests are connected to the package's workflow where appropriate.
-- Run or recommend JuliaCheck.jl for supported syntax and rule checks when it
-  is available. Review the configured rules and distinguish its style or
-  structural findings from correctness, runtime, and API-design findings.
+- Inspect `test/runtests.jl` and the test project. For trusted code, follow
+  [[testing-julia-package]] and verify `julia --project -e 'using Pkg; Pkg.test()'`
+  from the package root. Identify which assertions actually ran. Label
+  focused runs, skipped suites and discovery-only checks explicitly.
+- Check public documentation, Documenter builds and the scope of doctests
+  with [[documenting-julia-package]]. A docstring-only check skips manual
+  examples.
+- For JuliaCheck.jl, follow [[using-juliacheck]] to verify the inputs,
+  configuration and report. Distinguish syntax errors from style findings.
 - Use JET.jl, Aqua.jl, JuliaFormatter.jl, or profiling tools only where they
-  answer a relevant audit question; do not turn every optional tool into a
-  universal requirement.
+  answer a relevant audit question. Treat them as optional.
 
 ### Apps and release readiness
 
 - If the package provides a CLI app, inspect its `@main` entry point, `[apps]`
-  declarations, argument handling, and stdout/stderr behavior. Mention that
-  Pkg app support remains experimental.
+  declarations, argument handling, exit codes and stdout/stderr behavior
+  with [[creating-julia-app]]. Account for experimental Pkg app support.
 - For a package intended for registration, check versioning, compatibility,
-  tests, documentation, and registration readiness. Do not recommend a release
-  or registration as a default fix for unrelated findings.
+  tests and registry-specific criteria with [[generating-julia-package]].
+  Keep unrelated recommendations separate from registration readiness.
 
 ## Report findings with evidence
 
-For each finding, include:
+Include the following details for each finding.
 
-1. **Category** — one of:
-   - `REGISTRY BLOCKER` — prevents registration or breaks CI/users.
+1. **Category** — choose the primary impact.
+   - `REGISTRY BLOCKER` — a specific registry requirement is unmet. Cite
+     the rule and distinguish an [AutoMerge](https://juliaregistries.github.io/RegistryCI.jl/stable/guidelines/)
+     failure from a rejection of registration.
+   - `CI FAILURE` — a workflow or required test fails. Identify the job,
+     revision and failing step.
    - `USER-FACING BUG` — affects runtime behavior or correctness.
    - `RECOMMENDED BEFORE ANNOUNCEMENT` — worth fixing before public release.
-   - `POLISH` — style, documentation, or optional tooling; not a blocker.
+   - `POLISH` — optional improvements to style, documentation or tooling.
 2. **Priority** — high, medium, or low, based on user impact and release risk.
 3. **Evidence** — file and line(s), command output, or a concise explanation of
    what is missing. Do not infer a defect from an absent convention alone.
@@ -118,11 +145,7 @@ enable checks that were previously hidden (for example, a missing test
 environment may have been masking a failing test), so re-run the relevant
 commands before giving a final go/no-go.
 
-Do not label optional preferences as violations. In particular, a package does
-not need every skill in this repository: assess applicability from its purpose,
-declared Julia support, and intended users.
-
-For release-readiness audits, end with a clear go/no-go statement that separates
-registry blockers from announcement polish. For example: "GO for registration
-once the two REGISTRY BLOCKER items are fixed; add a README before announcing
-publicly."
+For release readiness, give a go/no-go recommendation for the requested
+release. Assess registry submission, CI and public announcement separately.
+State which checks remain unknown. A failed docs build can block publication
+while the package still meets the registry's installation and loading criteria.
