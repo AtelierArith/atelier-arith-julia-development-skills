@@ -89,8 +89,44 @@ using Test, MyReverseApp
 end
 ```
 
-Run `julia --project -e 'using Pkg; Pkg.test()'`. Also test the actual process
-when argument parsing, exit status or stream routing is part of the contract.
+### Test the entry point in a separate process
+
+A passing `run_cli` test can miss an `@main` method that drops arguments,
+routes errors to stdout or always returns zero. Append these tests when
+the command's behavior is part of the public API.
+
+```julia
+function launch(args...)
+    root = pkgdir(MyReverseApp)
+    cmd = `$(Base.julia_cmd()) --startup-file=no --project=$root -m MyReverseApp $args`
+    out, err = IOBuffer(), IOBuffer()
+    proc = run(pipeline(ignorestatus(cmd); stdout=out, stderr=err))
+    return proc.exitcode, String(take!(out)), String(take!(err))
+end
+
+@testset "CLI process" begin
+    code, out, err = launch("--help", "two words", "日本語")
+    @test code == 0
+    @test out == "pleh-- sdrow owt 語本日\n"
+    @test !occursin("usage: my-reverse", err)
+
+    code, out, err = launch()
+    @test code == 2
+    @test isempty(out)
+    @test occursin("usage: my-reverse TEXT...", err)
+end
+```
+
+Use the test process's Julia executable and the package root so the
+command also works when `Pkg.test()` changes the working directory.
+[Interpolating the argument tuple](https://docs.julialang.org/en/v1/manual/running-external-programs/)
+preserves spaces within each argument. This app treats `--help` as text.
+[`ignorestatus`](https://docs.julialang.org/en/v1/base/base/#Base.ignorestatus)
+lets the test inspect a nonzero exit code. Assert that code explicitly.
+
+After resolving the workspace, run `julia --project=test test/runtests.jl`
+for local iteration. Run `julia --project -e 'using Pkg; Pkg.test()'` for
+the full suite. Test the installed launcher separately when shipping an app.
 
 ## Install the executable when requested
 
