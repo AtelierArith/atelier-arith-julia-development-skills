@@ -96,8 +96,10 @@ if they must be [identical across versions](https://docs.julialang.org/en/v1/std
 
 ## Improve [type inference](https://docs.julialang.org/en/v1/manual/performance-tips/#Type-inference)
 
-- Move hot top-level work into a function. Pass changing globals as arguments.
-  Use `const` for a stable binding. The object it refers to can still mutate.
+- Move hot top-level work into a function. If a setting stays fixed
+  during one call, [read the global once](references/specialization.md#read-a-changing-global-once-per-call)
+  and pass it as an argument. Use `const` for a stable binding. The
+  object it refers to can still mutate.
 - Keep generic methods such as `f(x::AbstractVector)` when appropriate. Julia
   can specialize them for concrete inputs. Inspect a container's
   [field and element types](references/specialization.md#separate-a-fields-type-from-its-elements)
