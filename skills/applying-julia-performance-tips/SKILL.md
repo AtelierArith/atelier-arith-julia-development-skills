@@ -79,9 +79,11 @@ run_transform(t::Transform) = map(t.apply, t.data)
   and avoid sharing scratch space between concurrent calls.
 - **Reduction.** An undotted `sum` ends broadcast fusion. For a dense Float64
   array and a Float64 scalar, `sum(abs2.(x .- center))` still builds a temporary.
-  Try `sum(v -> abs2(v - center), x; init=0.0)` or accumulate in a loop.
-  The initial value preserves the zero result for empty inputs. Adapt its
-  type to the reduction and check rounding when the order changes.
+  Compare `sum(v -> abs2(v - center), x; init=0.0)` with
+  `isempty(x) ? 0.0 : sum(v -> abs2(v - center), x)`. Both preserve the
+  zero result for empty inputs. An explicit initial value can change the
+  reduction algorithm on nonempty arrays. Measure both time and allocations.
+  Adapt the zero to the result type and check rounding when the order changes.
 - **Slicing.** Use `view` or `@views` when aliasing the parent is appropriate.
   Compare with a contiguous copy for repeated work on strided or scattered
   data. Include the copy in the timing. A retained view can keep its entire
