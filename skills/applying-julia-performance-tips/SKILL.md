@@ -151,10 +151,11 @@ setup. Save the inputs if they must be
 
 - **[Repeated allocation](references/array-benchmarks.md#separate-dynamic-setup-from-buffer-reuse).**
   Measure function barriers and buffer reuse separately. Reuse correctly
-  sized, typed outputs with `.=` or a mutating operation such as `mul!`
-  where supported. Preserve the allocating API for callers that need an
-  independent result. Check input/output overlap and avoid sharing scratch
-  space between concurrent calls.
+  sized, typed outputs with `.=` or a mutating operation. In `y .= A * x .+ b`
+  the product can still allocate. Try [`mul!` with a separate output](references/linear-algebra.md#reuse-the-output-of-a-matrix-vector-product).
+  Preserve the allocating API for callers that need independent results.
+  Check input/output overlap and avoid sharing scratch space between calls
+  that can run concurrently.
 - **Slicing.** Use a [view](https://docs.julialang.org/en/v1/base/arrays/#Base.view)
   when sharing writes with the parent is appropriate. Keep the parent shape
   and index arrays unchanged while the view is in use. A retained view can

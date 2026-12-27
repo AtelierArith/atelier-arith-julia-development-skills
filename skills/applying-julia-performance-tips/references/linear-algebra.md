@@ -122,3 +122,75 @@ For [MKL.jl](https://github.com/JuliaLinearAlgebra/MKL.jl) on a supported
 system, load it first in a fresh Julia process and check both global and
 BLAS-specific thread settings. Repeat with the caller's actual precision,
 matrix shapes and batch sizes. Check accuracy on realistic inputs.
+
+## Reuse the output of a matrix-vector product
+
+In `y .= A * x .+ b` the addition writes to `y` but the product can
+still allocate a vector. Compare two alternatives using
+[`mul!`](https://docs.julialang.org/en/v1/stdlib/LinearAlgebra/#LinearAlgebra.mul!).
+Use dense `Float64` inputs and an `m × n` matrix. Give `x` length
+`n`, `y` length `m` and the bias `b` length `m` or one. Keep `y`
+disjoint from every input, even when using views.
+
+Save this as `affine.jl` in a project with BenchmarkTools. For a
+single-threaded OpenBLAS comparison, run
+`OPENBLAS_NUM_THREADS=1 julia --startup-file=no --project=. --threads=1 affine.jl`.
+
+```julia
+using BenchmarkTools, LinearAlgebra, Random, Test
+
+function materialize!(y, A, x, b)
+    y .= A * x .+ b
+end
+
+function add_after!(y, A, x, b)
+    mul!(y, A, x)
+    y .+= b
+end
+
+function add_during!(y, A, x, b)
+    y .= b
+    mul!(y, A, x, 1.0, 1.0)
+end
+
+@show VERSION BLAS.get_config() BLAS.get_num_threads()
+rng = Xoshiro(42)
+m, n = 256, 128
+A = Float64.(rand(rng, -4:4, m, n))
+x = Float64.(rand(rng, -4:4, n))
+b = Float64.(rand(rng, -4:4, m))
+product = Int.(A) * Int.(x)
+expected = product + Int.(b)
+y = similar(b)
+for f in (materialize!, add_after!, add_during!)
+    fill!(y, NaN)
+    @test f(y, A, x, b[1:1]) == product .+ first(b)
+    fill!(y, NaN)
+    @test f(y, A, x, b) === y
+    @test y == expected
+    @show f
+    display(@benchmark $f($y, $A, $x, $b))
+    @test y == expected
+end
+
+rows = repeat([1e16 0.0 -1e16], 5, 1)
+for f in (materialize!, add_after!, add_during!)
+    result = f(zeros(5), rows, ones(3), ones(5))
+    @show f result
+end
+```
+
+- `add_after!` overwrites `y` with the product and then adds the bias.
+  With both coefficients set to one, the five-argument `mul!` adds the
+  product to the existing `y`. Reset `y` to the bias **inside** each
+  call. Otherwise repeated calls accumulate earlier products.
+- `y .= b` preserves [broadcasting](https://docs.julialang.org/en/v1/manual/arrays/#Broadcasting).
+  With a one-element vector, `copyto!(y, b)` would update only the first
+  entry. Check dimensions before writing if the API promises to leave
+  the buffer unchanged on invalid input.
+- The small integers in the benchmark keep intermediate results exact.
+  In the last example each row should give one in exact arithmetic.
+  Adding one before cancellation can lose it. On an x86-64 Mac with
+  Julia 1.13.5 and OpenBLAS, `add_during!` returned
+  `[0.0, 0.0, 0.0, 0.0, 1.0]`. Results can depend on size and backend.
+  Check the required accuracy before choosing a method.
