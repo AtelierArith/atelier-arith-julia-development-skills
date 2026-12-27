@@ -18,6 +18,10 @@ Read [references/colmat.md](references/colmat.md) when working on Colmat.jl. It 
 ## Preserve native ownership
 
 - Retain the owning Rust handle for every native view. Do not retain a borrowed pointer beyond the call unless its owner and lifetime are demonstrably protected.
+- When extracting a raw pointer from Julia-owned storage, keep its owner alive
+  across extraction and the entire native use with [`GC.@preserve`](https://docs.julialang.org/en/v1/manual/calling-c-and-fortran-code/).
+  This only protects against garbage collection during that scope. A retained
+  pointer needs a separate lifetime contract.
 - Guard use-after-close and bounds before native access. Keep close idempotent and synchronize operations that can invalidate owners or views.
 - Validate dtype, shape, buffer length, strides, byte order, and alignment before pointer-based reads or writes. Cached Julia metadata is insufficient if a native owner can be replaced. Validate against the current owner at the boundary.
 - Treat C-order versus column-major storage, complex component layout, empty arrays, noncontiguous views, and scalar/rank conversions as explicit contracts.
@@ -30,7 +34,58 @@ Prefer native operations and standard Julia dispatch on package-owned types. Avo
 
 Use small independent fixtures or a standalone Rust program to avoid comparing a wrapper against itself. Cover all advertised scalar types and representative empty, rectangular, complex, aliasing, and closed-owner cases. For binary loaders, exercise source mutation, garbage collection, nonnative byte order, unaligned input, malformed lengths, and preservation of NaN payloads/signed zeros where promised.
 
-Run focused tests while developing, then the package's canonical `julia --project -e 'using Pkg; Pkg.test()'` and relevant executable examples. Reuse an active test session and read its failure log before restarting. Report actual assertions/files and runtime versions only from completed runs. Run the repository's formatting and native checks appropriate to the change.
+### Check the native interpretation of a matrix
+
+An import and export round trip can hide two inverse layout mistakes.
+For a wrapper supporting rectangular `ComplexF64` matrices and padded
+views, check what the Rust side reads at each logical coordinate. Use
+distinct nonreal entries so transposition and conjugation both show up.
+
+```julia
+using Test
+
+function check_matrix_reader(read_entry)
+    expected = ComplexF64[11+1im 12+2im 13+3im; 21+4im 22+5im 23+6im]
+    sentinel = ComplexF64(-1, -1)
+    storage = fill(sentinel, 4, 3)
+    padded = view(storage, 2:3, :)
+    copyto!(padded, expected)
+    @test strides(padded) == (1, 4)
+
+    for a in (copy(expected), padded)
+        for j in axes(a, 2), i in axes(a, 1)
+            @test read_entry(a, i, j) === expected[i, j]
+        end
+        @test a == expected
+    end
+    @test all(storage[[1, 4], :] .== sentinel)
+end
+```
+
+Run `check_matrix_reader(getindex)` to check the fixture alone. Then call
+`check_matrix_reader(read_entry)` with an adapter that sends `a` through
+the real binding and obtains the element from Rust. Confirm the selected
+backend. A Julia fallback only tests Julia indexing. As a negative
+control, have a temporary adapter conjugate the returned value and
+confirm that the fixture fails.
+
+- Translate one-based indices to the native convention exactly once.
+  Julia's [strides](https://docs.julialang.org/en/v1/base/arrays/#Base.strides)
+  count elements. Here adjacent columns begin four elements apart even
+  though the view has two rows. Verify the units expected by the Rust API.
+- For a dense-only interface, test the documented rejection or explicit
+  copy of a view. Include conversion costs when comparing implementations
+  with [[applying-julia-performance-tips]].
+- For the reverse direction, construct known values in Rust and compare
+  the Julia result to an independent expected matrix.
+
+### Run the package checks
+
+Follow [[testing-julia-package]] for focused local checks. Reuse an active
+test session and read its failure log before restarting. Run the full suite
+with `julia --project -e 'using Pkg; Pkg.test()'` and exercise the relevant
+examples, native checks and formatter. Report assertions, files and runtime
+versions from completed runs.
 
 ## Isolate and report failures
 
