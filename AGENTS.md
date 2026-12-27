@@ -2,7 +2,7 @@
 
 ## Project Structure & Module Organization
 
-This repository contains skill documentation for Claude Code, Codex, and OpenCode covering Julia development workflows. Each skill lives in its own directory under `skills/` with a required `SKILL.md`. Current skills also include `agents/openai.yaml` for Codex-facing display metadata:
+This repository contains skill documentation for Claude Code, Codex, and OpenCode covering Julia development workflows. Each skill lives in its own directory under `skills/` with a required `SKILL.md`. Every skill also includes `agents/openai.yaml` for Codex-facing display metadata:
 
 - `skills/finding-latest-julia-version/SKILL.md`
 - `skills/installing-julia/SKILL.md`
@@ -40,7 +40,7 @@ The `description` field is critical — it is what the agent reads to decide whe
 
 ## Codex UI Metadata
 
-Keep `agents/openai.yaml` aligned with the skill trigger and workflow:
+Create `agents/openai.yaml` for every new skill and keep it aligned with the skill trigger and workflow:
 
 ```yaml
 interface:
