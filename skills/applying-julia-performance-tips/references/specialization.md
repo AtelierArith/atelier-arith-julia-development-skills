@@ -71,7 +71,7 @@ the inferred type of `v` and the comparison with zero. Change one
 storage choice at a time.
 
 ```julia
-using BenchmarkTools, InteractiveUtils, Random
+using BenchmarkTools, InteractiveUtils, Random, Test
 
 struct Samples{A<:AbstractVector}
     values::A
@@ -89,6 +89,17 @@ end
 
 count_repacked(batch) = count_positive(Samples(batch.values))
 
+function count_float64(batch)
+    n = 0
+    for entry in batch.values
+        v = entry::Float64
+        if v > 0
+            n += 1
+        end
+    end
+    return n
+end
+
 x = randn(Xoshiro(42), 4096)
 hidden = Samples{AbstractVector{Float64}}(x)
 known = Samples(x)
@@ -101,6 +112,14 @@ for batch in (hidden, known, boxed)
     display(@benchmark count_positive($batch))
     display(@benchmark count_repacked($batch))
 end
+
+@assert count_float64(boxed) === count_positive(boxed)
+@code_warntype count_float64(boxed)
+display(@benchmark count_float64($boxed))
+
+mixed = Samples(Real[1.0, 2.0f0])
+@assert count_positive(mixed) == 2
+@test_throws TypeError count_float64(mixed)
 ```
 
 - In `hidden` the [field](https://docs.julialang.org/en/v1/manual/performance-tips/#Avoid-fields-with-abstract-type)
@@ -113,6 +132,18 @@ end
   is abstract. Rebuilding the wrapper leaves the elements unchanged.
   Even with a zero allocation estimate for the warmed loop, dynamic
   dispatch on each element can be expensive.
+- If every element is guaranteed to be a `Float64`, compare
+  `count_float64(boxed)` with `count_positive(boxed)`. The
+  [assertion](https://docs.julialang.org/en/v1/manual/performance-tips/#Annotate-values-taken-from-untyped-locations)
+  in `v = entry::Float64` checks the value before the comparison.
+  Inspect the types of `entry` and `v` in `@code_warntype`. The loop
+  reads a `Real` and compares a `Float64`.
+  In `mixed`, the `Float32` triggers a `TypeError`. Keep the generic
+  path for callers that can supply other types.
+- A [typed local](https://docs.julialang.org/en/v1/manual/types/#Type-Declarations)
+  such as `v::Float64 = entry` converts on assignment. This can change
+  the count. For example, `big"1e-500"` is positive, but converting
+  it to `Float64` gives zero.
 
 The benchmark assumes the caller already has the input. If converting a
 container, time that conversion too. Check whether mixed types, precision
