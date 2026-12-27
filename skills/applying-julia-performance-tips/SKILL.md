@@ -94,9 +94,10 @@ if they must be [identical across versions](https://docs.julialang.org/en/v1/std
 - Move hot top-level work into a function. Pass changing globals as arguments.
   Use `const` for a stable binding. The object it refers to can still mutate.
 - Keep generic methods such as `f(x::AbstractVector)` when appropriate. Julia
-  can specialize them for concrete inputs. Inspect **stored** types separately.
-  For homogeneous data, choose an appropriate concrete element type. Capture
-  the actual array and callable types in fields, as in this example.
+  can specialize them for concrete inputs. Inspect a container's
+  [field and element types](references/specialization.md#separate-a-fields-type-from-its-elements)
+  separately. For homogeneous data, choose a suitable concrete element type.
+  Capture the actual array and callable types in fields, as in this example.
 
 ```julia
 struct Transform{F,A}
@@ -116,12 +117,13 @@ run_transform(t::Transform) = map(t.apply, t.data)
   Dispatch once at this boundary so the loop can specialize. Split behavior
   by method when it depends on argument types.
 - For pass-through `Function`, `Type` or `Vararg` arguments, check
-  [specialization in the caller](references/specialization.md).
+  [specialization in the caller](references/specialization.md#pass-a-callable-through-a-loop).
   Run `using InteractiveUtils` and inspect `Base.specializations(@which f(x))`
   after ordinary calls in a fresh process. Do this before benchmarks,
   `@code_warntype` or `@code_typed`, which can prompt more specialization.
-  Try `f(g::G, x) where {G}` when repeated dispatch matters. Use `Val` for
-  values already known to inference when the compilation cost is justified.
+  Try `f(g::G, x) where {G}` when repeated dispatch matters. Use
+  [`Val`](references/specialization.md#keep-varying-values-out-of-types) for values
+  already known to inference when the compilation cost is justified.
 - With `using InteractiveUtils`, inspect `@code_warntype` on real arguments.
   Trace a poorly inferred value to an expensive use. Small unions can be
   efficient. Choose an accumulator that handles promotion and overflow, and
