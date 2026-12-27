@@ -21,6 +21,7 @@ on accuracy, mutation and memory. Choose the example that matches the cost.
 ## Decide what to measure
 
 - For slow repeated calls with no known cause, use [[profiling-julia-performance]].
+  It covers CPU samples, allocation stacks and line totals in `.mem` files.
   Check the algorithm and the amount of work before tuning an inner loop.
 - For a known hot path, match the caller's input types, sizes, layout and
   thread settings. Warm up each variant. For a quick check, run `@time`
