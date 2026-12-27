@@ -16,6 +16,10 @@ public and available to callers through `using MyPkg`. On Julia 1.11+,
 `public` alone records a supported name that callers can access through
 qualification or explicit import.
 
+Choose one declaration per name. An export already marks the binding
+public. [Julia 1.12 and later](https://docs.julialang.org/en/v1.12/NEWS/#Language-changes)
+reject declaring the same binding with both `export` and `public`.
+
 | Declaration in MyPkg | Public API | Available unqualified via `using MyPkg` |
 | --- | --- | --- |
 | `export greet` | Yes | Yes, subject to name conflicts |
@@ -39,29 +43,31 @@ of references in the repository cannot establish that a name is unused.
 
 ## Inventory the public surface
 
-Run this in a fresh Julia 1.11+ process before and after the edit. Substitute
+Run this in a fresh Julia 1.10+ process before and after the edit. Substitute
 the actual package name for `MyPkg`. Repeat for relevant submodules.
 
 ```sh
 julia --startup-file=no --project=. -e '
 import MyPkg
 for name in sort(names(MyPkg))
+    api = isdefined(Base, :ispublic) ? Base.ispublic(MyPkg, name) : missing
     println(name, " exported=", Base.isexported(MyPkg, name),
-            " public=", Base.ispublic(MyPkg, name),
-            " defined=", isdefined(MyPkg, name))
+            " public=", api, " defined=", isdefined(MyPkg, name))
 end
 '
 ```
 
-`names(MyPkg)` includes the module name and both exported and public-only
-names. Check `Base.isexported` to distinguish the two. An undefined name
-needs investigation for a typo, stale declaration or missing definition.
+On Julia 1.11+, `names(MyPkg)` includes the module name, exports and
+public-only names. Use `Base.isexported` to distinguish the two kinds of
+declarations. Julia 1.10 lacks the separate public marker. The example
+prints `public=missing` there. Check the documentation for supported
+qualified names. Investigate undefined names for typos or stale declarations.
 
 Inspect the actual declarations and uses. Fixed-string searches work for
 names containing punctuation such as `update!` or `@helper`.
 
 ```sh
-rg -n '^\s*(export|public)\b' src/
+rg -n '^\s*(export|((Compat\.)?@compat\s+)?public)\b' src/
 rg -n -F -- 'greeting_prefix'
 ```
 
@@ -99,10 +105,26 @@ end
 Alternatively, use `import MyPkg` and call `MyPkg.greeting_prefix`. For an
 internal macro, use `using MyPkg: @helper`. Keep test fixtures under `test/`.
 
-For a **new supported** function intended for qualified use, consider a
-`public` declaration when the minimum Julia version is 1.11 or newer.
-Check the package's existing compatibility approach for older versions,
-which cannot parse the bare keyword. Leave private helpers unmarked.
+For a **new supported** function intended for qualified use, put the
+`public` declaration at module scope when the minimum Julia version is
+1.11 or newer. An `if VERSION >= v"1.11"` guard cannot hide that syntax
+from the Julia 1.10 parser.
+
+If the package already depends on [Compat.jl](https://github.com/JuliaLang/Compat.jl),
+use this macro at module scope. Check the package's lower bounds first.
+The macro requires Compat 3.47 or newer in the 3.x series, or 4.10 or
+newer in the 4.x series.
+
+```julia
+using Compat: @compat
+@compat public greeting_style
+greeting_style() = :friendly
+```
+
+Check `MyPkg.greeting_style()` on each supported version. The marker
+takes effect on Julia 1.11+ and leaves the name unexported. On Julia 1.10
+the macro has no effect, so document the supported API. Leave private
+helpers unmarked.
 
 ## Verify the user's import pattern
 
@@ -115,7 +137,10 @@ julia --startup-file=no --project=. -e '
 using MyPkg
 @assert greet("Julia") == "Hello, Julia!"
 @assert Base.isexported(MyPkg, :greet)
-@assert !Base.ispublic(MyPkg, :greeting_prefix)
+@assert !Base.isexported(MyPkg, :greeting_prefix)
+if isdefined(Base, :ispublic)
+    @assert !Base.ispublic(MyPkg, :greeting_prefix)
+end
 '
 ```
 
