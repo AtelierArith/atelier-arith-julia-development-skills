@@ -16,7 +16,7 @@ described in [[developing-julia-package]].
 
 ## Step 1: Create the `docs/` layout
 
-```
+```text
 MyPkg/
 ├── docs/
 │   ├── Project.toml   # doc-build environment
@@ -58,9 +58,12 @@ MyPkg = {path = ".."}
 Documenter = "1"
 ```
 
-Resolve the doc environment from the repository root:
+After adding the docs project or editing its dependencies by hand, update
+the shared manifest from the repository root. On a fresh checkout with a
+current manifest, run only the second command.
 
 ```sh
+julia --project=docs -e 'using Pkg; Pkg.resolve()'
 julia --project=docs -e 'using Pkg; Pkg.instantiate(; workspace=true)'
 ```
 
@@ -76,23 +79,18 @@ makedocs(;
     sitename = "MyPkg.jl",
     modules = [MyPkg],
     authors = "Your Name",
-    pages = [
-        "Home" => "index.md",
-        "API reference" => "api.md",
-    ],
+    pages = ["Home" => "index.md"],
+    format = Documenter.HTML(edit_link = nothing, repolink = nothing),
+    remotes = nothing,  # Allow a local build without a Git remote.
 )
-
-deploydocs(; repo = "github.com/USER_NAME/MyPkg.jl.git", devbranch = "main")
 ```
 
-- `modules = [MyPkg]` tells Documenter which modules own the docstrings; that
-  also prevents a `Base` method you extend from dragging in unrelated docs.
-- If the package was added by local path (a dev dependency), also pass
-  `remotes = nothing`, otherwise Documenter tries to build source links against
-  a remote that does not exist.
-- `deploydocs` needs no protocol prefix in `repo` (no `https://`, no `git@`).
-- Keep `deploydocs` out of local builds only if you must; it is a no-op outside
-  CI unless it decides to deploy.
+- `modules = [MyPkg]` lets Documenter check that the manual includes the
+  package's docstrings.
+- When Documenter can detect the Git remote, omit the `format` and `remotes`
+  lines to restore the default edit, repository and source links.
+- Add pages to `pages` as you create the corresponding files under `docs/src/`.
+- For publication, add the deployment step in Step 7.
 
 ## Step 4: Add docstrings and pages
 
@@ -109,22 +107,21 @@ CurrentModule = MyPkg
 ## Reference
 
 ```@docs
-fit_model
-FitResult
+greet
 ```
 ````
 
 - `@autodocs` includes every docstring in a module; `@contents` builds a
   table of contents; `@index` builds a flat docstring index.
-- Cross-reference within the docs with `[`fit_model`](@ref)` and section
-  headings with `[Home](@ref)`.
+- Link to the docstring with ``[`MyPkg.greet`](@ref)`` and to the section
+  with `[Reference](@ref)`.
 - Control the sidebar order and grouping with the `pages` argument (shown in
   Step 3) and hide pages with `Documenter.hide`.
 
 ## Step 5: Build locally
 
 ```sh
-$ julia --project=docs docs/make.jl
+julia --project=docs docs/make.jl
 ```
 
 Output lands in `docs/build/`. Documenter uses pretty URLs
@@ -132,9 +129,9 @@ Output lands in `docs/build/`. Documenter uses pretty URLs
 `file://` paths, so preview over HTTP instead:
 
 ```sh
-$ julia -e 'using LiveServer; serve(dir="docs/build")'
+julia -e 'using LiveServer; serve(dir="docs/build")'
 # or
-$ python3 -m http.server --bind localhost --directory docs/build
+python3 -m http.server --bind localhost --directory docs/build
 ```
 
 Add `docs/build/` to `.gitignore`; never commit build output to the main branch.
@@ -142,12 +139,14 @@ Add `docs/build/` to `.gitignore`; never commit build output to the main branch.
 ## Step 6: Doctests keep examples honest
 
 A `jldoctest` block is executed and its output compared during `makedocs`
-(failures are fatal by default). Use this for any example a reader can run:
+(failures are fatal by default). Append this example to `docs/src/index.md` and rebuild to check the output.
 
 ````markdown
 ```jldoctest
-julia> 1 + 1
-2
+julia> using MyPkg
+
+julia> MyPkg.greet()
+"Hello"
 ```
 ````
 
@@ -176,6 +175,13 @@ end
 Run it with the other tests (see [[testing-julia-package]]).
 
 ## Step 7: Deploy to GitHub Pages
+
+For publication, append this call after `makedocs` in `docs/make.jl`. Replace
+`USER_NAME/MyPkg.jl` with the repository owner and name.
+
+```julia
+deploydocs(; repo = "github.com/USER_NAME/MyPkg.jl.git", devbranch = "main")
+```
 
 For a same-repository `gh-pages` deployment, run the same build on pull
 requests and trusted pushes. Give only the publishing job write access.
@@ -278,8 +284,8 @@ cannot confirm that GitHub permits the push to `gh-pages`.
   are optional.
 - **Docstrings not found.** The owning module must be in `makedocs`'s `modules`,
   and `@docs` resolves names in `Main` unless a `CurrentModule` is set.
-- **`remotes = nothing` forgotten** for a locally dev'd package, causing broken
-  source links.
+- **Missing source links.** Check the Git remote and remove `remotes = nothing`
+  once the repository is available.
 - **Committing `docs/build/`.** Gitignore it; generated files belong on
   `gh-pages`, which Documenter manages.
 - **Editing doctest output by hand.** Let `doctest(MyPkg; fix = true)` regenerate
