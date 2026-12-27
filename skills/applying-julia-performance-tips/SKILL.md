@@ -1,0 +1,169 @@
+---
+name: applying-julia-performance-tips
+description: Use when applying the Julia manual's Performance Tips to review or optimize a function, loop, or array operation, including type stability, function barriers, preallocation, views, broadcast fusion, memory order, and SIMD.
+---
+
+# Applying Julia Performance Tips
+
+Use the [Julia manual's Performance Tips](https://docs.julialang.org/en/v1/manual/performance-tips/)
+to choose one change that addresses an observed cost. For a review, identify
+the relevant code, explain the cost and propose a way to test the hypothesis.
+For an optimization, compare against the original implementation.
+
+## Decide what to measure
+
+- Separate startup, `using`, the first call and repeated calls. Investigate
+  load and compilation costs in fresh processes with [[precompiling-julia-package]].
+  For slow imports, try `@time_imports using MyPkg` with the actual package.
+  Check expensive dependencies and `__init__` before adding a workload.
+- If the expensive part is unknown, locate it with [[profiling-julia-performance]].
+  Check the algorithm and the amount of work before tuning an inner loop.
+- For a known hot path, use the caller's input types, sizes, layout and thread
+  settings. Warm up each variant. Run `@time` and `@allocated` inside a function
+  for a quick check. Distinguish the required result from temporary storage.
+
+## Improve [type inference](https://docs.julialang.org/en/v1/manual/performance-tips/#Type-inference)
+
+- Move hot top-level work into a function. Pass changing globals as arguments.
+  Use `const` for a stable binding. The object it refers to can still mutate.
+- Keep generic methods such as `f(x::AbstractVector)` when appropriate. Julia
+  can specialize them for concrete inputs. Inspect **stored** types separately.
+  For homogeneous data, choose an appropriate concrete element type. Capture
+  the actual array and callable types in fields, as in this example.
+
+```julia
+struct Transform{F,A}
+    apply::F
+    data::A
+end
+
+run_transform(t::Transform) = map(t.apply, t.data)
+@assert run_transform(Transform(abs2, Float32[-2, 3])) == Float32[4, 9]
+```
+
+- If reading an untyped value, assert its type only at a boundary with a known
+  contract. An expression like `v::Float64` checks the type and can throw.
+  A conversion can change the value.
+- If setup chooses a type at runtime, pass the constructed value to a separate
+  [kernel](https://docs.julialang.org/en/v1/manual/performance-tips/#kernel-functions).
+  Dispatch once at this boundary so the loop can specialize. Split behavior
+  by method when it depends on argument types.
+- With `using InteractiveUtils`, inspect `@code_warntype` on real arguments.
+  Trace a poorly inferred value to an expensive use. Small unions can be
+  efficient. Choose an accumulator that handles promotion and overflow, and
+  use `zero(x)` for a branch that must return the same numeric type as `x`.
+- If a closure boxes a reassigned binding, capture the final value with
+  `let scale = scale` only when later reassignments should be invisible.
+  A recursive closure can call itself via `(@__FUNCTION__)(args...)` on Julia 1.13+.
+- For pass-through `Function`, `Type` or `Vararg` arguments, check actual
+  specializations with `Base.specializations(@which f(x))` after normal calls.
+  `@code_typed` can request specialization itself. Try a parameter such as
+  `f(g::G, x) where {G}` only if dispatch costs matter. Keep high-cardinality
+  runtime values out of types. Use `Val` when the value is already known to
+  inference and the compilation cost is justified.
+
+## Compare [array strategies](https://docs.julialang.org/en/v1/manual/performance-tips/#Memory-management-and-arrays)
+
+- **Repeated allocation.** Reuse correctly sized, typed outputs with `.=` or
+  a mutating operation such as `mul!` where supported. Preserve the allocating
+  API for callers that need an independent result. Check input/output overlap
+  and avoid sharing scratch space between concurrent calls.
+- **Reduction.** An undotted `sum` ends broadcast fusion. For a dense Float64
+  array and a Float64 scalar, `sum(abs2.(x .- center))` still builds a temporary.
+  Try `sum(v -> abs2(v - center), x; init=0.0)` or accumulate in a loop.
+  The initial value preserves the zero result for empty inputs. Adapt its
+  type to the reduction and check rounding when the order changes.
+- **Slicing.** Use `view` or `@views` when aliasing the parent is appropriate.
+  Compare with a contiguous copy for repeated work on strided or scattered
+  data. Include the copy in the timing. A retained view can keep its entire
+  parent alive.
+- **Traversal.** Use `eachindex` for elementwise loops. For dense Julia matrices
+  traverse the first index in the inner loop, using `axes(A, 1)`. Check strides
+  for views and transposes. For small fixed shapes, weigh StaticArrays.jl
+  against compilation cost and an extra dependency.
+- **Broadcasting.** Fuse elementwise work to remove intermediates. If a costly
+  expression is constant along an expanded axis, try computing it once.
+  Inspect `Base.Broadcast.combine_axes(x, logw)` in the example below to
+  see which axes the calculation spans.
+  Preserve evaluation counts for random draws and other side effects.
+
+### Measure both directions of broadcast fusion
+
+Run this example in a benchmark environment with
+[BenchmarkTools.jl](https://juliaci.github.io/BenchmarkTools.jl/stable/manual/).
+Keep benchmarking tools out of the package's runtime dependencies.
+For a standalone check, save the code as `bench.jl` and run it in a temporary
+environment.
+
+```sh
+julia --startup-file=no -e 'using Pkg; Pkg.activate(; temp=true); Pkg.add("BenchmarkTools"); include("bench.jl")'
+```
+
+```julia
+using BenchmarkTools
+
+function split_error(x, center)
+    residual = x .- center
+    return abs2.(residual)
+end
+fused_error(x, center) = abs2.(x .- center)
+
+x = rand(512, 128)
+center = 0.25
+@assert isequal(split_error(x, center), fused_error(x, center))
+display(@benchmark split_error($x, $center))
+display(@benchmark fused_error($x, $center))
+
+weighted(x, logw) = x .* exp.(logw)
+function cached_weights(x, logw)
+    w = exp.(logw)
+    return x .* w
+end
+
+logw = rand(size(x, 1))
+@assert isequal(weighted(x, logw), cached_weights(x, logw))
+display(@benchmark weighted($x, $logw))
+display(@benchmark cached_weights($x, $logw))
+```
+
+The first pair tests removing a matrix temporary. In the second pair the
+fused expression can repeat `exp` for every column. Caching trades a vector
+allocation for fewer calls. Repeat with a single column to see how reuse
+affects the decision.
+
+Interpolate external inputs with `$`. For a mutating benchmark, reset state
+per sample, e.g. `@benchmark sort!(v) setup=(v = copy($input)) evals=1` for
+a vector `input`. Include setup in the timed expression if callers pay for it.
+
+## Check special cases before applying low-level changes
+
+- **Linear algebra.** Record `Threads.nthreads()`, `BLAS.get_config()` and
+  `BLAS.get_num_threads()` after `using LinearAlgebra`. For concurrent Julia
+  tasks calling BLAS, benchmark one BLAS thread in a separate process against
+  the current setting. Backends have different threading policies.
+- **[Loop annotations](https://docs.julialang.org/en/v1/manual/performance-tips/#man-performance-annotations).**
+  Prove every index valid before using `@inbounds`. Check matching axes,
+  offsets and empty inputs with `julia --check-bounds=yes`. Use `@simd` only when
+  iteration reordering is safe, including for overlapping views and reductions.
+  Check numerical requirements before relaxing IEEE behavior with `@fastmath`
+  or flushing subnormals to zero.
+- **Arithmetic.** Consider `abs2(z)` for squared magnitudes and `div`, `fld`
+  or `cld` for integer division with the intended rounding. Verify result types
+  and extreme values. For allocation-heavy BigInt or BigFloat computations,
+  investigate MutableArithmetics.jl when ownership permits reuse.
+- **I/O.** Print parts directly to an `IO` stream. For rarely displayed messages,
+  `lazy"..."` delays string construction, though interpolated expressions still
+  run. For independent remote requests, compare concurrent `remotecall_fetch`
+  calls with serial fetching. Check result ordering and error propagation.
+
+## Verify the change
+
+Compare values, types, axes, input mutation and aliasing against the original.
+Use the project's numerical tolerances and cover relevant edge cases such as
+empty arrays, nonfinite values and signed zero. For a package change, follow
+[[testing-julia-package]] and run `julia --project -e 'using Pkg; Pkg.test()'`.
+
+Report the Julia version, input, benchmark boundaries, before/after median
+time, allocated bytes and allocation counts. Recheck the caller's workload.
+If the difference is within run-to-run variation, say so and prefer the
+simpler implementation.

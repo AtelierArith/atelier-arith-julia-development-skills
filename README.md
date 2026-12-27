@@ -13,6 +13,7 @@ Plugin containing Julia development skills for **Claude Code**, **Codex**, and *
 - `documenting-julia-package` — build and publish package docs with Documenter.jl (makedocs, doctests, GitHub Pages)
 - `fixing-julia-exports` — remove internal-only exports and trim a package's public API
 - `precompiling-julia-package` — measure and reduce compile latency with PrecompileTools.jl
+- `applying-julia-performance-tips` — apply the [Julia manual’s Performance Tips](https://docs.julialang.org/en/v1/manual/performance-tips/) to optimize a known hot path and benchmark the result
 - `profiling-julia-performance` — diagnose runtime slowness, type instability, and allocations with Profile, JET.jl, and AllocCheck.jl
 - `debugging-julia` — find the cause of exceptions and wrong results non-interactively (stack traces, @code_typed, JET)
 - `creating-julia-app` — create Julia command-line apps with `@main` and `[apps]`
@@ -192,6 +193,8 @@ there, then commit the change.
 ├── LICENSE
 ├── README.md
 └── skills/
+    ├── applying-julia-performance-tips/
+    │   └── SKILL.md
     ├── auditing-julia-package-practices/
     │   └── SKILL.md
     ├── creating-julia-app/
