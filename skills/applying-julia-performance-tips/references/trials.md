@@ -128,3 +128,42 @@ display(@benchmark loss($xs))
 - Use the full reduction over varying inputs to judge a change to
   `squared_error`. The compiler can optimize the loop as a whole.
   Multiplying a scalar timing by the vector length can misstate the cost.
+
+## Reset mutable inputs between samples
+
+To time an in-place sort on random rows, restore the original order
+before each call. Here each row is an independent dense vector.
+Copying the outer vector alone leaves the rows shared.
+
+```julia
+using BenchmarkTools, Random
+
+function sort_rows!(rows)
+    for row in rows
+        sort!(row)
+    end
+    return rows
+end
+
+rng = Xoshiro(42)
+input = [rand(rng, 128) for _ in 1:32]
+original = copy.(input)
+@assert first(copy(input)) === first(input)
+@assert sort_rows!(copy.(input)) == sort.(input)
+
+display(@benchmark sort_rows!(rows) setup=(rows = copy.($input)) evals=1)
+display(@benchmark sort_rows!(copy.($input)) evals=1)
+@assert input == original
+```
+
+- The first trial copies each row during [setup](https://juliaci.github.io/BenchmarkTools.jl/stable/manual/#Setup-and-teardown-phases).
+  Setup runs once per sample. With `evals=1`, each call gets new rows.
+  More evaluations would time later sorts on already sorted data.
+  The in-place sort itself can still allocate temporary storage.
+- The second trial includes the copies. Use that boundary if the caller
+  needs to keep the original rows. Compare time and allocations.
+- A [shallow copy](https://docs.julialang.org/en/v1/base/base/#Base.copy)
+  like `copy(input)` would let the first sort change the source for
+  later samples. Check the original after benchmarking.
+- If two rows should refer to the same vector, `copy.(input)` would
+  break that relationship. Recreate the required sharing in setup.

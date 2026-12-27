@@ -92,12 +92,16 @@ Adapt the zero to the result type. Repeat with representative input sizes.
 Match the caller's [Julia options](https://docs.julialang.org/en/v1/manual/command-line-interface/).
 Forcing bounds checks can change which reduction runs faster.
 
-Interpolate external inputs with `$`. For a mutating benchmark, reset state
-per sample. With the vector above, `@benchmark sort!(v) setup=(v = copy($samples)) evals=1`
-times one sort per fresh copy. Use `@benchmark sort!(copy($samples))` if
-callers pay for the copy too. A local seeded generator makes inputs
-repeatable for the same Julia setup. Save the inputs
-if they must be [identical across versions](https://docs.julialang.org/en/v1/stdlib/Random/#Reproducibility).
+Interpolate external inputs with `$`. For a mutating benchmark,
+[reset mutable inputs](references/trials.md#reset-mutable-inputs-between-samples)
+before each sample. With the vector above,
+`@benchmark sort!(v) setup=(v = copy($samples)) evals=1` times one sort
+per fresh copy. Use `@benchmark sort!(copy($samples))` if callers pay
+for the copy too. Check for shared storage in nested arrays.
+
+A local seeded generator makes inputs repeatable for the same Julia
+setup. Save the inputs if they must be
+[identical across versions](https://docs.julialang.org/en/v1/stdlib/Random/#Reproducibility).
 
 ## Improve [type inference](https://docs.julialang.org/en/v1/manual/performance-tips/#Type-inference)
 
