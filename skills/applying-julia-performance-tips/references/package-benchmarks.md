@@ -68,7 +68,8 @@ For a maintained suite, add `"benchmark"` to the `projects` list under
 in the root `Project.toml`. Preserve existing members such as `"test"` and `"docs"`.
 Save the script in `benchmark/bench.jl`. Merge these entries into
 `benchmark/Project.toml` using the package name and UUID from the root.
-Declare any other packages imported directly by the benchmark there.
+Declare each direct import there, including any standard libraries the
+script uses.
 
 ```toml
 [deps]
@@ -82,18 +83,27 @@ MyPkg = {path = ".."}
 BenchmarkTools = "1"
 ```
 
-Resolve from the root after editing project files. Review the manifest diff
-for unexpected changes to runtime dependencies. Check the resolved versions
-and run the benchmark with its own project active.
+After editing the projects, run this from the root in a POSIX shell.
+Stop if resolution fails. The previous manifest can still load a version
+that no longer satisfies `[compat]`.
 
 ```sh
-julia --project -e 'using Pkg; Pkg.resolve()'
-julia --startup-file=no --project=benchmark -e 'using Pkg; Pkg.status(; mode=Pkg.PKGMODE_MANIFEST)'
-julia --startup-file=no --project=benchmark benchmark/bench.jl
+julia --project -e 'using Pkg; Pkg.resolve()' &&
+julia --startup-file=no --project=benchmark -e 'using Pkg; Pkg.status(; mode=Pkg.PKGMODE_MANIFEST)' &&
+JULIA_LOAD_PATH='@' julia --startup-file=no --project=benchmark benchmark/bench.jl
 ```
 
-Keep BenchmarkTools out of the package's runtime dependencies. Verify the
-package with [[testing-julia-package]] and `julia --project -e 'using Pkg; Pkg.test()'`.
+The last command restricts Julia's [environment stack](https://docs.julialang.org/en/v1/manual/code-loading/#Environment-stacks)
+to the benchmark project. Without that prefix, `using BenchmarkTools`
+can succeed through a shared environment and `using Random` through
+`@stdlib`. If an import fails, check `[deps]` in `benchmark/Project.toml`.
+A different workspace member may have added the package to the shared
+manifest. Leave the prefix off the first two commands so they can load
+`Pkg`.
+
+Review the manifest diff for changes to runtime dependencies. Keep
+BenchmarkTools out of those dependencies. Verify the package with
+[[testing-julia-package]] and `julia --project -e 'using Pkg; Pkg.test()'`.
 
 ### If the new dependency is missing after resolution
 

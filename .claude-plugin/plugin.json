@@ -1,7 +1,7 @@
 {
   "name": "aa-jl",
   "description": "Develop, test and document Julia packages, profile code and apply Julia Performance Tips.",
-  "version": "0.7.9",
+  "version": "0.7.10",
   "author": {
     "name": "SatoshiTerasaki",
     "email": "atelierarith@gmail.com"
