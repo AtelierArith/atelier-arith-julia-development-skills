@@ -218,3 +218,72 @@ of the call that consumes it. The benchmark covers a batch of lengths already
 seen during warmup. To check the cost of seeing them for the first time,
 time one batch in a fresh process per variant before the assertions, using
 `@time @eval varying_widths(prefix, x, widths)` or the `prefix_via_val` variant.
+
+## Keep the accumulator type stable
+
+This function sums squared magnitudes above a cutoff. Existing callers
+expect the integer `0` when no sample qualifies and a `Float32` otherwise.
+Preserve that distinction while
+[stabilizing the loop variable](https://docs.julialang.org/en/v1/manual/performance-tips/#Avoid-changing-the-type-of-a-variable).
+Use vectors of `Float32` or `ComplexF32` here.
+
+```julia
+using BenchmarkTools, InteractiveUtils, Random
+
+function above_threshold(x, cutoff)
+    total = 0
+    for v in x
+        e = abs2(v)
+        if e > cutoff
+            total += e
+        end
+    end
+    return total
+end
+
+function tracked_total(x, cutoff)
+    total = zero(real(eltype(x)))
+    found = false
+    for v in x
+        e = abs2(v)
+        if e > cutoff
+            total += e
+            found = true
+        end
+    end
+    return found ? total : 0
+end
+
+rng = Xoshiro(42)
+for T in (Float32, ComplexF32)
+    x = randn(rng, T, 4096)
+    for input in (T[], T[0], T[1], x)
+        for c in (-1f0, 0.5f0, Inf32)
+            @assert tracked_total(input, c) === above_threshold(input, c)
+        end
+    end
+    @assert tracked_total(T[0], 0.5f0) === 0
+    @assert tracked_total(T[0], -1f0) === 0f0
+    cutoff = 0.5f0
+    @code_warntype above_threshold(x, cutoff)
+    @code_warntype tracked_total(x, cutoff)
+    display(@benchmark above_threshold($x, $cutoff))
+    display(@benchmark tracked_total($x, $cutoff))
+end
+```
+
+- Both functions can show a small union in the `Body` line of
+  `@code_warntype`. Inspect `total` inside the loop. In `above_threshold`
+  it changes from `Int` to `Float32` on the first match. In `tracked_total`
+  it stays a `Float32`.
+- [`real(eltype(x))`](https://docs.julialang.org/en/v1/base/math/#Base.real)
+  gives the type of the squared magnitude for these inputs. Initializing
+  with `zero(eltype(x))` would produce a complex total for complex inputs.
+  Starting with `0.0` can change rounding. For `Float32[4096, 1]` with
+  a cutoff of `0.5f0`, the sum rounds to `16777216f0` in single precision
+  and reaches `16777217.0` in double precision.
+- Track `found` separately. With a negative cutoff, a zero sample qualifies.
+  Checking `iszero(total)` would return the wrong type for that case.
+- Repeat the benchmark with a cutoff that accepts all or none of the
+  samples. Try the caller's input order and sizes. Keep the extra state
+  only if timing improves enough to justify it.
