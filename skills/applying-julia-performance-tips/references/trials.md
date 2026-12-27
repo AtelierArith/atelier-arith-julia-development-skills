@@ -1,8 +1,8 @@
-# Read BenchmarkTools results
+# Check Julia timings and allocations
 
-Save the example as `trials.jl` in a project with BenchmarkTools and run
-`julia --startup-file=no --project=. trials.jl`. Use the same package
-version and measurement settings for the comparison.
+Choose one example. Save it as `trials.jl` in a project with BenchmarkTools
+and run `julia --startup-file=no --project=. trials.jl`. Keep Julia and
+package versions and measurement settings fixed for each comparison.
 
 ## Find allocations that a trial can hide
 
@@ -69,3 +69,62 @@ end
 
 Use [[profiling-julia-performance]] to trace the allocation in a warmed
 call. Check each relevant path directly when allocations are prohibited.
+
+## Check what the call includes
+
+A reduction may look allocation-heavy if the measurement includes
+preparing its input. A scalar benchmark can also look surprisingly
+fast if the compiler knows the answer in advance. Use a dense
+`Float64` vector here so the copy has independent storage.
+
+```julia
+using BenchmarkTools
+
+squared_error(x) = abs2(x - 0.25)
+loss(x) = sum(squared_error, x)
+
+function check_loss(x)
+    expected = sum(squared_error.(x))
+    actual = @time loss(x)
+    @assert actual ≈ expected
+    kernel = @allocated loss(x)
+    with_copy = @allocated loss(copy(x))
+    discarded = @allocated copy(x)
+    saved = @timed copy(x)
+    @assert saved.value == x && saved.value !== x
+    return (; kernel, with_copy, discarded, retained=saved.bytes)
+end
+
+xs = collect(range(0.0, 1.0; length=4096))
+check_loss(xs)
+@show check_loss(xs)
+
+x = 0.75
+input = Ref(x)
+@assert squared_error(input[]) == 0.25
+display(@benchmark squared_error(0.75))
+display(@benchmark squared_error($x))
+display(@benchmark squared_error($input[]))
+display(@benchmark loss($xs))
+```
+
+- Read the second [`@time`](https://docs.julialang.org/en/v1/base/base/#Base.@time)
+  result after the warmup. The function runs the reduction several
+  times. Restore the starting state between calls for mutating code.
+- [`@allocated`](https://docs.julialang.org/en/v1/base/base/#Base.@allocated)
+  reports bytes allocated on the heap. It includes work in the arguments.
+  Here `with_copy` includes copying a dense vector. Use `kernel` when
+  the caller already has that vector.
+- `@allocated` discards the result. Compare `discarded` with `retained`,
+  where [`@timed`](https://docs.julialang.org/en/v1/base/base/#Base.@timed)
+  returns the copy and its allocation statistics. On Julia 1.11.9 the
+  compiler can eliminate the unused copy, leaving `discarded` at zero.
+  On Julia 1.13.5 both measurements can include the copy. Verify the
+  result and measure how the caller uses it.
+- Compare the literal, the interpolated value and the load from `input`.
+  The compiler can [fold a constant expression](https://juliaci.github.io/BenchmarkTools.jl/stable/manual/#Understanding-compiler-optimizations).
+  With `$input[]` the timed expression reads a mutable `Ref` and includes
+  that load. Use this as a diagnostic. The timings can be similar.
+- Use the full reduction over varying inputs to judge a change to
+  `squared_error`. The compiler can optimize the loop as a whole.
+  Multiplying a scalar timing by the vector length can misstate the cost.
