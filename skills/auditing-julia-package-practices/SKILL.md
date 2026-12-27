@@ -76,6 +76,8 @@ skill for details and report each underlying issue once.
 - For Julia 1.13 development, look for a `[workspace]` that includes applicable
   `test`, `docs`, or `benchmark` projects. Each project must declare the
   packages it imports. Workspace projects do not inherit root dependencies.
+  Check standard libraries too. A direct run can find an undeclared
+  import through `@stdlib` or a shared environment on `LOAD_PATH`.
 - For package extensions, verify that the core works without the optional
   package and that both import orders enable the documented behavior.
   A test workspace may already include the trigger. Check the consumer
