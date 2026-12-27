@@ -14,7 +14,8 @@ For an optimization, compare against the original implementation.
 
 - Separate startup, `using`, the first call and repeated calls. Investigate
   load and compilation costs in fresh processes with [[precompiling-julia-package]].
-  For slow imports, try `@time_imports using MyPkg` with the actual package.
+  For slow imports in a script, run `using InteractiveUtils` before
+  `@time_imports using MyPkg`. Substitute the actual package name.
   Check expensive dependencies and `__init__` before adding a workload.
 - If the expensive part is unknown, locate it with [[profiling-julia-performance]].
   Check the algorithm and the amount of work before tuning an inner loop.
