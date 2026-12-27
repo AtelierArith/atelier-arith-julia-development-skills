@@ -279,10 +279,12 @@ For approximate results, check whether the error bound applies to the
 whole array or to each element. Array [`isapprox`](https://docs.julialang.org/en/v1/base/math/#Base.isapprox)
 uses a norm by default and can
 [hide a large error in one element](references/numbers.md#check-the-error-where-it-matters).
-Check axes before broadcasting a comparison. Choose relative and absolute
-tolerances from the caller's requirements, especially near zero.
-For a package change,
-follow [[testing-julia-package]] and run `julia --project -e 'using Pkg; Pkg.test()'`.
+Check axes before broadcasting a comparison. Choose tolerances from the
+caller's requirements. With a positive `atol`, specify `rtol` too if
+relative error is allowed.
+
+For a package change, follow [[testing-julia-package]] and run
+`julia --project -e 'using Pkg; Pkg.test()'`.
 
 When reporting measurements, include Julia and BenchmarkTools versions,
 inputs and benchmark boundaries. Give median time, estimated bytes and
