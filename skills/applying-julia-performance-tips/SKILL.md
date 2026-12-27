@@ -1,6 +1,6 @@
 ---
 name: applying-julia-performance-tips
-description: Use when applying the Julia manual's Performance Tips to review or optimize a function, loop, or array operation, including type stability, captured variables, function barriers, preallocation, views, broadcast fusion, memory order, SIMD, and BLAS threading.
+description: Use when applying the Julia manual's Performance Tips to review or optimize a function, loop, or array operation, including type stability, specialization, captured variables, function barriers, preallocation, views, broadcast fusion, memory order, SIMD, and BLAS threading.
 ---
 
 # Applying Julia Performance Tips
@@ -111,6 +111,13 @@ run_transform(t::Transform) = map(t.apply, t.data)
   [kernel](https://docs.julialang.org/en/v1/manual/performance-tips/#kernel-functions).
   Dispatch once at this boundary so the loop can specialize. Split behavior
   by method when it depends on argument types.
+- For pass-through `Function`, `Type` or `Vararg` arguments, check
+  [specialization in the caller](references/specialization.md).
+  Run `using InteractiveUtils` and inspect `Base.specializations(@which f(x))`
+  after ordinary calls in a fresh process. Do this before benchmarks,
+  `@code_warntype` or `@code_typed`, which can prompt more specialization.
+  Try `f(g::G, x) where {G}` when repeated dispatch matters. Use `Val` for
+  values already known to inference when the compilation cost is justified.
 - With `using InteractiveUtils`, inspect `@code_warntype` on real arguments.
   Trace a poorly inferred value to an expensive use. Small unions can be
   efficient. Choose an accumulator that handles promotion and overflow, and
@@ -118,12 +125,6 @@ run_transform(t::Transform) = map(t.apply, t.data)
 - For closures, check which updates must remain visible. See the shared
   cutoff example below. A recursive closure can call itself via
   `(@__FUNCTION__)(args...)` on Julia 1.13+.
-- For pass-through `Function`, `Type` or `Vararg` arguments, check actual
-  specializations with `Base.specializations(@which f(x))` after normal calls.
-  `@code_typed` can request specialization itself. Try a parameter such as
-  `f(g::G, x) where {G}` only if dispatch costs matter. Keep high-cardinality
-  runtime values out of types. Use `Val` when the value is already known to
-  inference and the compilation cost is justified.
 
 ## Compare [array strategies](https://docs.julialang.org/en/v1/manual/performance-tips/#Memory-management-and-arrays)
 

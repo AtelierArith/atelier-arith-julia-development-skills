@@ -228,7 +228,8 @@ from `agents/openai.yaml`.
     │   ├── agents/openai.yaml
     │   └── references/
     │       ├── array-benchmarks.md
-    │       └── package-benchmarks.md
+    │       ├── package-benchmarks.md
+    │       └── specialization.md
     ├── auditing-julia-package-practices/
     │   ├── SKILL.md
     │   └── agents/openai.yaml
