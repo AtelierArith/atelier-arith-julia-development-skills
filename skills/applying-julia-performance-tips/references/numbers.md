@@ -2,8 +2,9 @@
 
 Choose the section that matches the proposed change. Establish the
 required accuracy and the caller's ownership of buffers or mutable
-numbers before timing. Run the benchmarks in a development environment
-with BenchmarkTools. The last example also uses MutableArithmetics.
+numbers before timing. For examples without a separate command,
+save the block as `numbers.jl` in a [project with BenchmarkTools](../SKILL.md#reuse-a-benchmark-project).
+Run `julia --startup-file=no --project=. numbers.jl`.
 
 | Observation | What to check |
 | --- | --- |

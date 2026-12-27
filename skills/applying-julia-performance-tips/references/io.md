@@ -27,8 +27,10 @@ display(@benchmark interpolated(io, $rows) setup=(io = IOBuffer()) evals=1)
 display(@benchmark parts(io, $rows) setup=(io = IOBuffer()) evals=1)
 ```
 
-Run this in a project with BenchmarkTools. Each sample writes one batch
-to a fresh buffer. Buffer growth is timed. Compare time and allocated
+Save this as `printing.jl` in a [project with BenchmarkTools](../SKILL.md#reuse-a-benchmark-project).
+Run `julia --startup-file=no --project=. printing.jl`.
+Each sample writes one batch to a fresh buffer. The timing includes
+buffer growth. Compare time and allocated
 bytes, then repeat with the actual destination and flushing policy.
 Direct printing exposes each value to the destination's `IOContext`.
 A custom method that reads `:compact` can then produce different text.

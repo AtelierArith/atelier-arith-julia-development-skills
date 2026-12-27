@@ -1,8 +1,10 @@
 # Check the cost of a Julia closure
 
-Run the example that matches the hot call in a benchmark environment
-with BenchmarkTools. Inspect the closure's body on real arguments and
-verify the behavior of each captured binding before changing it.
+Choose one example. Save it as `closures.jl` in a
+[project with BenchmarkTools](../SKILL.md#reuse-a-benchmark-project)
+and run `julia --startup-file=no --project=. closures.jl`.
+Inspect the closure's body on real arguments and verify the behavior
+of each captured binding before changing it.
 
 ## Preserve updates to a captured variable
 

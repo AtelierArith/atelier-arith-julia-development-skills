@@ -1,7 +1,8 @@
 # Check specialization in the caller's workload
 
-Choose one example and save it as `inference.jl` in a project with
-BenchmarkTools. Run `julia --startup-file=no --project=. inference.jl`
+Choose one example and save it as `inference.jl` in a
+[project with BenchmarkTools](../SKILL.md#reuse-a-benchmark-project).
+Run `julia --startup-file=no --project=. inference.jl`
 in a fresh process. Inspect specializations created by ordinary calls
 before running compiler diagnostics or benchmarks. Julia can compile
 additional method instances for the diagnostic or the benchmark itself.
