@@ -57,24 +57,65 @@ the entire call stack, so a high count can come from expensive callees.
 
 ## Locate allocations
 
-Append this block to `profile.jl`. `@time` includes a summary of allocations,
-`@allocated` returns bytes and `@allocations` returns the count. The allocation
-profile records the stacks responsible for them.
+Append this block to `profile.jl`. Measure inside a function to keep top-level
+evaluation overhead out of the allocation profile. The helper calls `f`
+several times on the same inputs. Use it for repeatable work or restore any
+mutated state before each call.
 
 ```julia
-@time workload(x, 10)
-@show @allocated workload(x, 10)
-@show @allocations workload(x, 10)
+function measure(f, x, repeats)
+    f(x, repeats)
+    result = @time f(x, repeats)
+    bytes = @allocated f(x, repeats)
+    count = @allocations f(x, repeats)
+    Profile.Allocs.clear()
+    Profile.Allocs.@profile sample_rate=1.0 f(x, repeats)
+    return (; result, bytes, count)
+end
 
-Profile.Allocs.clear()
-Profile.Allocs.@profile sample_rate=1.0 workload(x, 10)
-Profile.Allocs.print()
+before = measure(workload, x, 10)
+@show before
+records = Profile.Allocs.fetch().allocs
+if !isempty(records)
+    largest = argmax(a -> a.size, records)
+    @show largest.size
+    display(largest.stacktrace)
+end
 ```
 
-The example allocates an intermediate array for each reduction. Use a short
-run for full tracing. For allocation-heavy programs, lower `sample_rate` and
-rerun. Sampling selects allocation events uniformly, so a few large
-allocations can be missed. Measure elapsed time separately with tracing off.
+Follow the stack back to the reduction in `workload`. On Julia 1.11+, use
+`Profile.Allocs.print()` for an aggregate view before clearing the profile.
+Use a short run for full tracing. For allocation-heavy programs, lower
+`sample_rate` and rerun. Sampling selects events uniformly, so a few large
+allocations can be missed.
+
+### Check a change against the same workload
+
+The broadcast in `workload` builds a vector for each `sum`. For this
+`Float64` vector, map the operation inside the reduction. Handle empty
+input explicitly so the mapped sum has a defined result.
+
+```julia
+function workload_reduced(x, repeats)
+    isempty(x) && return 0.0
+    total = 0.0
+    for k in 1:repeats
+        total += sum(v -> abs2(v - k), x)
+    end
+    return total
+end
+
+after = measure(workload_reduced, x, 10)
+@assert isapprox(after.result, before.result)
+@assert workload_reduced(Float64[], 10) == workload(Float64[], 10) == 0.0
+@show before after
+```
+
+Compare bytes and counts. Inspect the new profile if large allocations
+remain. Check rounding against the caller's tolerance. Repeat the CPU
+profile with the new function and benchmark both versions with tracing
+off using [[applying-julia-performance-tips]]. A single `@time` is a
+quick check.
 
 ## Optional tooling environment
 
@@ -146,8 +187,6 @@ Check the specialization used by the application.
 
 ## Verify the explanation
 
-Use [[applying-julia-performance-tips]] to test one hypothesis. For the
-example above, try combining subtraction, squaring and summation in a loop.
-Verify the result, then repeat the same profile and compare warm timings
-and allocation totals. Re-run any relevant static checks. Report remaining
-costs and any changes to the workload or measurement conditions.
+Confirm the improvement in the original caller. Re-run any relevant static
+checks. Report remaining costs and any changes to the workload or measurement
+conditions.
