@@ -155,11 +155,29 @@ For a legacy test environment, `allow_reresolve=false` (Julia 1.9+) makes
 another resolution. This option still permits Pkg to create a missing
 manifest.
 
-For a focused check, make test files independently runnable and invoke the
-relevant file with `--project=test`. If selecting individual testsets or source
-line ranges is important, [TestRunner.jl](https://github.com/aviatesk/TestRunner.jl)
-can select named testsets or line ranges. Its filters may select more than
-intended, so confirm the test summary reports the expected count.
+## Run a focused check
+
+Run a self-contained test file with `julia --project=test path/to/file.jl`.
+Replace the path with the relevant file. For a single testset or line on
+Julia 1.12+, the optional [TestRunner app in JETLS.jl](https://github.com/aviatesk/JETLS.jl/blob/release/TestRunner/README.md)
+can select part of a file.
+
+If `testrunner` is installed, run either command from the package root.
+Pass Julia's project option before `--`. The first command selects the
+`MyPkg` testset above and the second selects its assertion on line 5.
+Adjust the file, name and line to match the actual tests.
+
+```sh
+testrunner --project=test -- --verbose test/runtests.jl "MyPkg"
+testrunner --project=test -- --verbose test/runtests.jl L5
+```
+
+Verify the testset names and totals. A pattern matching nothing can exit
+successfully with zero tests, and repeated names can select multiple
+testsets. Positional patterns match **any** of the alternatives. To
+restrict a name to a line range, add `--filter-lines=4:6` after `--`,
+adjusting the range as needed. Run the full `Pkg.test()` workflow above
+before merging.
 
 ## Optional: run independent test files in parallel
 
