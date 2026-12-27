@@ -1,6 +1,6 @@
 ---
 name: applying-julia-performance-tips
-description: Use when applying the Julia manual's Performance Tips to review or optimize a function, loop, or array operation, including type stability, specialization, captured variables, function barriers, preallocation, views, broadcast fusion, memory order, SIMD, and BLAS threading.
+description: Use when applying the Julia manual's Performance Tips to review or optimize a known hot path, including type stability, specialization, captured variables, function barriers, preallocation, views, broadcast fusion, memory order, SIMD, BLAS threading, I/O and distributed calls.
 ---
 
 # Applying Julia Performance Tips
@@ -172,10 +172,15 @@ a slice pays off or compare three ways to compute 3D cross products.
   or `cld` for integer division with the intended rounding. Verify result types
   and extreme values. For allocation-heavy BigInt or BigFloat computations,
   investigate MutableArithmetics.jl when ownership permits reuse.
-- **I/O.** Print parts directly to an `IO` stream. For rarely displayed messages,
-  `lazy"..."` delays string construction, though interpolated expressions still
-  run. For independent remote requests, compare concurrent `remotecall_fetch`
-  calls with serial fetching. Check result ordering and error propagation.
+- **[I/O](references/io.md).** Try printing parts directly to a stream.
+  Compare the emitted text using the caller's settings. `lazy"..."` defers
+  formatting but evaluates expressions immediately. Keep expensive debug
+  calculations inside `@debug` so early filtering can skip them.
+- **[Remote calls](https://docs.julialang.org/en/v1/manual/performance-tips/#Optimize-network-I/O-during-parallel-execution).**
+  For independent requests, compare sequential calls, separate fetches
+  and concurrent `remotecall_fetch` calls with the same data placement.
+  Measure the whole batch. The [worker example](references/io.md) checks
+  input order and shows how the caller receives failures.
 
 ### Benchmark concurrent calls to BLAS
 
