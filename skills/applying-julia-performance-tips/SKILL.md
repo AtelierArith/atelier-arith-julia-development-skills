@@ -37,6 +37,8 @@ For an optimization, compare against the original implementation.
 - For a known hot path, use the caller's input types, sizes, layout and thread
   settings. Warm up each variant. Run `@time` and `@allocated` inside a function
   for a quick check. Distinguish the required result from temporary storage.
+  For surprisingly small timings or allocation counts, [check what the call
+  includes](references/trials.md#check-what-the-call-includes).
 - For a [local package benchmark](references/package-benchmarks.md), check
   that Julia loads the intended checkout and dependency versions. Use the
   existing benchmark project when available. A fresh temporary environment
@@ -79,7 +81,7 @@ display(@benchmark guarded($samples, $center))
 
 Compare median time and allocation estimates. With BenchmarkTools 1.8.0,
 a trial keeps the smallest byte count and the smallest allocation count
-across samples. A zero can [hide occasional copies](references/trials.md).
+across samples. A zero can [hide occasional copies](references/trials.md#find-allocations-that-a-trial-can-hide).
 Measure branches separately and time a representative batch.
 
 An explicit initial value can change the reduction algorithm on nonempty arrays.
