@@ -114,23 +114,37 @@ Clone the repository once. Reuse the checkout for updates.
 git clone https://github.com/AtelierArith/atelier-arith-julia-development-skills.git "$HOME/.local/share/aa-jl"
 ```
 
-Set `skills_dir` to the chosen destination. The default copies self-contained
-folders, which you can commit for a project. For a personal installation
-that tracks the checkout, change `method=copy` to `method=link`. The loop
-leaves existing paths alone, including broken links. Review any skipped
-paths before switching methods.
+Set `skills_dir` to the chosen destination. To add just Julia Performance
+Tips, set `only=applying-julia-performance-tips` in the loop. Leave `only`
+empty to include all skills. Each installation includes the entire skill
+folder with its examples and selector metadata.
+
+Check for existing installations in other locations first.
+[Codex can list skills with the same name more than once](https://learn.chatgpt.com/docs/build-skills).
+For example, Codex CLI 0.180.0 can show an earlier copy under
+`$HOME/.codex/skills` alongside a new one under `$HOME/.agents/skills`.
+
+Use `method=copy` for self-contained folders that you can commit to a
+project or `method=link` to track the checkout. The loop keeps existing
+paths at the destination, including broken links. Review skipped paths
+before switching methods.
 
 ```sh
 (
   set -eu
   skills_dir="$HOME/.agents/skills"
   method=copy
+  only=''
   source_dir="$HOME/.local/share/aa-jl/skills"
   test -d "$source_dir"
   mkdir -p "$skills_dir"
+  found=no
   for skill in "$source_dir"/*; do
     [ -f "$skill/SKILL.md" ] || continue
-    target="$skills_dir/${skill##*/}"
+    name=${skill##*/}
+    [ -z "$only" ] || [ "$name" = "$only" ] || continue
+    found=yes
+    target="$skills_dir/$name"
     if [ -e "$target" ] || [ -L "$target" ]; then
       printf 'Keeping existing path %s\n' "$target"
       continue
@@ -141,6 +155,10 @@ paths before switching methods.
       *) printf 'Unknown method %s\n' "$method" >&2; exit 1 ;;
     esac
   done
+  if [ "$found" = no ]; then
+    printf 'No skill matching "%s" in %s\n' "$only" "$source_dir" >&2
+    exit 1
+  fi
 )
 ```
 
@@ -191,7 +209,7 @@ git -C "$HOME/.local/share/aa-jl" pull --ff-only
 
 - **New skills** need their own directory or link. Rerun the
   [installation loop](#install-local-skills) with the same destination and
-  method to add them.
+  method to add them. Set `only` to add one skill at a time.
 - **Linked skills** follow updates to existing files automatically.
 - **Copied skills** need refreshing. Compare local changes before replacing
   a copy. For example, after reviewing the changes to Julia Performance Tips,
