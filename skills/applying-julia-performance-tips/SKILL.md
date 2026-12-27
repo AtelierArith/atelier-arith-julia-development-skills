@@ -113,26 +113,19 @@ setup. Save the inputs if they must be
   can specialize them for concrete inputs. Inspect a container's
   [field and element types](references/specialization.md#separate-a-fields-type-from-its-elements)
   separately. For homogeneous data, choose a suitable concrete element type.
-  Capture the actual array and callable types in fields, as in this example.
-
-```julia
-struct Transform{F,A}
-    apply::F
-    data::A
-end
-
-run_transform(t::Transform) = map(t.apply, t.data)
-@assert run_transform(Transform(abs2, Float32[-2, 3])) == Float32[4, 9]
-```
-
+  Capture array and callable types in field parameters. If the callable
+  is a type such as `Float64`, [preserve the target with `Type{T}`](references/specialization.md#preserve-a-type-stored-as-a-callable).
+- If setup chooses a type at runtime, pass the constructed value to a
+  separate [kernel](https://docs.julialang.org/en/v1/manual/performance-tips/#kernel-functions)
+  so the loop can specialize after one dispatch. Include setup in the
+  benchmark when the caller pays for it.
+- Consider [separate methods](https://docs.julialang.org/en/v1/manual/performance-tips/#Break-functions-into-multiple-definitions)
+  for behavior that depends on argument types. Measure the effect.
+  Julia can already remove unreachable branches for known types.
 - Assert the type of an untyped value only when the caller guarantees it.
   Inside a function, `v = entry::Float64` checks the value and can throw.
   A declaration like `v::Float64 = entry` converts values on assignment
   and can change the result.
-- If setup chooses a type at runtime, pass the constructed value to a separate
-  [kernel](https://docs.julialang.org/en/v1/manual/performance-tips/#kernel-functions).
-  Dispatch once at this boundary so the loop can specialize. Split behavior
-  by method when it depends on argument types.
 - For pass-through `Function`, `Type` or `Vararg` arguments, check
   [specialization in the caller](references/specialization.md#pass-a-callable-through-a-loop).
   Run `using InteractiveUtils` and inspect `Base.specializations(@which f(x))`

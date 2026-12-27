@@ -149,6 +149,63 @@ The benchmark assumes the caller already has the input. If converting a
 container, time that conversion too. Check whether mixed types, precision
 or shared storage must be preserved before changing the representation.
 
+## Preserve a type stored as a callable
+
+A field parameter can record a function such as `abs2`. What if the
+caller passes `Float64` as the conversion function? Both `Float32`
+and `Float64` have type `DataType`. Use a
+[`Type{T}` field](https://docs.julialang.org/en/v1/manual/types/#man-typet-type)
+to preserve the selected target in the enclosing type.
+
+```julia
+using BenchmarkTools, InteractiveUtils
+
+struct Transform{F,A}
+    apply::F
+    data::A
+end
+
+run_transform(t::Transform) = map(t.apply, t.data)
+typed_transform(f::Type{T}, x::A) where {T,A} = Transform{Type{T},A}(f, x)
+
+x = Float32[-2, 3]
+@assert run_transform(Transform(abs2, x)) == Float32[4, 9]
+ordinary = Transform(Float64, x)
+precise = typed_transform(Float64, x)
+@assert fieldtype(typeof(ordinary), :apply) === DataType
+@assert fieldtype(typeof(precise), :apply) === Type{Float64}
+left, right = run_transform(ordinary), run_transform(precise)
+@assert typeof(left) === typeof(right) === Vector{Float64}
+@assert left == right == [-2.0, 3.0]
+
+consume(t) = sum(run_transform(t))
+plain_call(types, x) = consume(Transform(only(types), x))
+typed_call(types, x) = consume(typed_transform(only(types), x))
+
+types = DataType[Float64]
+@assert consume(ordinary) === consume(precise) === 1.0
+@assert plain_call(types, x) === typed_call(types, x) === 1.0
+@code_warntype run_transform(ordinary)
+@code_warntype run_transform(precise)
+@code_warntype consume(precise)
+@code_warntype typed_call(types, x)
+
+display(@benchmark consume($ordinary))
+display(@benchmark consume($precise))
+display(@benchmark plain_call($types, $x))
+display(@benchmark typed_call($types, $x))
+```
+
+- Compare the inferred element type of the two `run_transform` results.
+  Both calls produce the same `Vector{Float64}` here. With `ordinary`,
+  the compiler can lose track of the element type.
+- The first pair of trials reuses existing objects. Use this comparison
+  when the caller already holds the transform and sums its output.
+- The second pair includes looking up the target type and constructing
+  the object. `@code_warntype` can show `Any` for `typed_call(types, x)`
+  and `Float64` for `consume(precise)`. Measure the whole operation
+  with the caller's input sizes and range of target types.
+
 ## Pass a callable through a loop
 
 Julia [can avoid specializing](https://docs.julialang.org/en/v1/manual/performance-tips/#Be-aware-of-when-Julia-avoids-specializing)
