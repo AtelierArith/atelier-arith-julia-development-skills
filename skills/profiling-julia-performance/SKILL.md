@@ -1,6 +1,6 @@
 ---
 name: profiling-julia-performance
-description: Use when locating Julia runtime bottlenecks, tracing CPU time and allocations, or diagnosing dynamic dispatch with Profile, flamegraphs, @code_warntype, JET.jl, or AllocCheck.jl.
+description: Use when locating Julia runtime bottlenecks, tracing CPU time and allocations, or diagnosing dynamic dispatch with Profile, flamegraphs, @trace_dispatch, @code_warntype, JET.jl, or AllocCheck.jl.
 ---
 
 # Profiling Julia performance
@@ -138,6 +138,58 @@ profile with the new function and benchmark both versions with tracing
 off using [[applying-julia-performance-tips]]. A single `@time` is a
 quick check.
 
+## Trace dynamic dispatch on Julia 1.12+
+
+Use [`@trace_dispatch`](https://docs.julialang.org/en/v1/stdlib/InteractiveUtils/#Base.@trace_dispatch)
+to investigate a call identified by the profile. Save this as
+`dispatch.jl`. Both vectors of predicates contain the same function.
+Only their element types differ.
+
+```julia
+using InteractiveUtils
+
+is_positive(v) = v > 0
+
+function accepted(predicates, x)
+    f = only(predicates)
+    n = 0
+    for v in x
+        if f(v)
+            n += 1
+        end
+    end
+    return n
+end
+
+choice = only(ARGS)
+@assert choice in ("any", "typed")
+predicates = choice == "typed" ? [is_positive] : Any[is_positive]
+x = collect(-128:128)
+counted = @trace_dispatch accepted(predicates, x)
+@assert counted == 128
+@code_warntype accepted(predicates, x)
+```
+
+Run each case in a fresh process **before warming up**. A prior call
+can leave the trace empty even if the loop still uses dynamic dispatch.
+
+```sh
+julia --startup-file=no --project=. dispatch.jl any
+julia --startup-file=no --project=. dispatch.jl typed
+```
+
+On standard error, look for a line starting with
+`precompile(Tuple{typeof(Main.is_positive),`. In the `any` case, inference
+loses the callable type at `only`. Check the inferred type of `f` in
+`@code_warntype`. With the typed vector, Julia can resolve the call
+inside the loop. The signature of `accepted` can still mention
+`is_positive` as the element type of its first argument.
+
+The trace lists signatures in `precompile(...)` form. Hundreds of calls
+can produce a single line. Compiler activity can add unrelated lines.
+Use a CPU profile to investigate cost. Warm up again and benchmark with
+tracing off. For compilation time, see [[precompiling-julia-package]].
+
 ## Optional tooling environment
 
 For the JET and AllocCheck examples, run these setup lines and the examples
@@ -153,7 +205,7 @@ When analyzing a package, make its local checkout available to this
 environment with `Pkg.develop(path=".")` from the repository root. Only
 load trusted packages because their initialization code runs.
 
-## Investigate dynamic dispatch
+## Investigate unresolved calls with JET
 
 If the question is whether Julia specializes a method during normal use,
 inspect the method after the caller runs and before compiler diagnostics.
