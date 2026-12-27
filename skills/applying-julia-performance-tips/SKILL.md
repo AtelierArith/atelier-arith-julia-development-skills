@@ -141,16 +141,19 @@ run_transform(t::Transform) = map(t.apply, t.data)
   the annotated expression. Check for extra copies inside called functions.
 - **Traversal.** Use `eachindex` for elementwise loops. For dense Julia matrices
   traverse the first index in the inner loop, using `axes(A, 1)`. Check strides
-  for views and transposes. For small fixed shapes, weigh StaticArrays.jl
-  against compilation cost and an extra dependency.
+  for views and transposes.
+- **[Small fixed shapes](https://docs.julialang.org/en/v1/manual/performance-tips/#Consider-StaticArrays.jl-for-small-fixed-size-vector/matrix-operations).**
+  Try StaticArrays.jl for a small operation whose shape is known in advance.
+  Keep the batch size dynamic. Include conversions in the timed work and
+  measure compilation and import costs separately.
 - **Broadcasting.** Fuse elementwise work to remove intermediates. If a costly
   expression is constant along an expanded axis, try computing it once.
   Preserve evaluation counts for random draws and other side effects.
 
 Use the [array experiments](references/array-benchmarks.md) to compare
 fusion with caching, isolate the effects of a function barrier and
-a reusable output buffer, check overlapping views or measure when
-copying a slice pays off.
+a reusable output buffer, check overlapping views, measure when copying
+a slice pays off or compare three ways to compute 3D cross products.
 
 ## Check special cases before applying low-level changes
 
