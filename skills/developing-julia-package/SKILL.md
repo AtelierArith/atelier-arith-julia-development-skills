@@ -1,162 +1,161 @@
 ---
 name: developing-julia-package
-description: 'Use when you implement or edit code inside an existing Julia package: module/`include` layout, multiple dispatch, type annotations and stability, formatting, and docstrings'
+description: Use when implementing or editing an existing Julia package, organizing modules and includes, designing dispatch and public APIs, changing dependencies, writing docstrings, or formatting Julia source.
 ---
 
-# Developing a Julia package
+# Develop a Julia package
 
-Notes on developing Julia packages.
+Read the package's instructions, `Project.toml`, module entry point and
+relevant tests first. Identify the existing API and supported Julia versions.
+For a fix, reproduce the problem with a focused test before changing the
+implementation. Preserve unrelated edits and established conventions.
 
-Assume the package is named `MyPkg`. Substitute your actual package name wherever `MyPkg` appears.
+## Organize a change across files
 
-Use `src/MyPkg.jl` as the package entry point. Keep the module declaration, exports, and `include` list there; put substantial implementation in focused files under `src/`.
+Use the package's actual name in place of `MyPkg`. The following files form
+one small example. In an existing package, integrate the change with its
+current module and tests.
+
+Keep the public API and `include` order in `src/MyPkg.jl`. Load definitions
+before the methods that use them in signatures. Split substantial code
+into focused files within the same module. Introduce a submodule when a
+separate namespace serves a purpose.
 
 ```julia
 module MyPkg
 
-export fit_model, FitResult, GaussianModel
+export center_signal, FirstSample, FixedLevel, CenteredSignal
 
-include("models.jl")
-include("fit.jl")
-include("preprocess.jl")
+include("baselines.jl")
+include("center.jl")
 
 end
 ```
 
-Split files to improve readability, not to recreate Python-style class or submodule hierarchies. Prefer one public module unless there is a real user-facing namespace boundary.
-
-Guidelines below.
-
-## Changing dependencies in an existing project
-
-Before removing a dependency that appears unused in `src/`, check which project
-is active in launch scripts, build steps, Dockerfiles, examples and CI. A
-server helper started with `julia --project` can rely on a root dependency
-even when the library never imports it. Preserve that workflow or move the
-dependency and its caller to a dedicated environment together.
-
-For runtime configuration, check whether a top-level `ENV` lookup would
-capture a build machine's value in the precompile cache. Read configuration
-at initialization or use time as appropriate. Test with a different value
-after precompilation.
-
-## Avoid excessive `export`s
-
-To audit and clean up an existing package's exports (for example, helpers
-exported only so `Pkg.test` can reach them), see [[fixing-julia-exports]].
-
-- Do not `export` helpers that are only used internally just so tests can reach them. Prefer importing explicitly in tests:
+In `src/baselines.jl`, use types to represent the two choices. Put the
+behavior for each choice in its own method.
 
 ```julia
-# test/runtests.jl
+"""Use the first sample as the baseline."""
+struct FirstSample end
 
-using Test
-using MyPkg: <internal-only helper>
+"""Use the supplied real value as the baseline."""
+struct FixedLevel{T<:Real}
+    value::T
+end
+
+function baseline_value(::FirstSample, x)
+    isempty(x) && throw(ArgumentError("FirstSample requires a nonempty signal"))
+    return first(x)
+end
+
+baseline_value(level::FixedLevel, x) = level.value
 ```
 
-Test public behavior through the public API first. Import internals only when the helper has meaningful behavior that is hard to exercise through the public path:
+In `src/center.jl`, keep the configuration separate from the computed
+result. Give public names docstrings that describe input mutation and
+errors. Choose an exception that helps callers recover, such as
+`ArgumentError` for an invalid option or `DomainError` for a value outside
+the operation's domain. See [[documenting-julia-package]] for doctests.
 
 ```julia
-using Test
+"""The chosen baseline and the samples after subtracting it."""
+struct CenteredSignal{T,V}
+    baseline::T
+    values::V
+end
+
+"""
+    center_signal(x; baseline=FirstSample())
+
+Subtract the baseline from each sample without modifying `x`.
+Pass `FixedLevel(value)` to supply a baseline for an empty signal.
+The default `FirstSample()` throws `ArgumentError` for empty input.
+"""
+function center_signal(x::AbstractVector{<:Real}; baseline = FirstSample())
+    level = baseline_value(baseline, x)
+    return CenteredSignal(level, x .- level)
+end
+```
+
+- Julia selects [methods](https://docs.julialang.org/en/v1/manual/methods/)
+  by positional argument types. Forward a keyword option to a positional
+  helper for dispatch. Methods that differ only in keyword types can
+  overwrite each other.
+- Use annotations for dispatch and API contracts. Keep generic methods
+  where supported. The result's type parameters preserve the actual
+  baseline and container types, including promoted element types.
+- For an existing symbol-based option, keep its public spelling and
+  translate it to the internal representation at the boundary.
+
+## Test behavior through the public API
+
+For workspace setup and the full test workflow, use [[testing-julia-package]].
+Add these tests to `test/runtests.jl` for the example.
+
+```julia
 using MyPkg
-using MyPkg: initial_guess
+using Test
 
-@testset "fit_model" begin
-    result = fit_model(x, y; model = GaussianModel())
-    @test result isa FitResult
-end
+@testset "center_signal" begin
+    x = [2, 5, 1]
+    result = center_signal(x)
+    @test result.baseline == 2
+    @test result.values == [0, 3, -1]
 
-@testset "initial_guess" begin
-    @test initial_guess(x, y, GaussianModel()) isa NamedTuple
-end
-```
+    fixed = center_signal(view(x, 1:2); baseline = FixedLevel(0.5))
+    @test fixed.values == [1.5, 4.5]
+    @test eltype(fixed.values) === Float64
+    @test x == [2, 5, 1]
 
-## Julia-idiomatic style
-
-### Multiple dispatch
-
-Prefer splitting behavior across methods instead of a large `if`/`elseif` chain on `isa`, unlike typical Python style.
-
-```julia
-# Do not write if else end
-function f(x)
-    if x isa Integer
-        return 2x
-    else
-        return x
-    end
+    @test_throws ArgumentError center_signal(Float64[])
+    @test isempty(center_signal(Float64[]; baseline = FixedLevel(0.0)).values)
 end
 ```
 
-Instead, use multiple dispatch:
+Keep internal helpers unexported. If a direct test of a helper adds coverage,
+import it explicitly with `using MyPkg: baseline_value`. Review compatibility
+with [[fixing-julia-exports]] before changing the existing public API.
 
-```julia
-f(x) = x # generic implementation
-f(x::Integer) = 2x # specialized implementation for x::Integer
-```
+## Change dependencies and runtime configuration
 
-For package APIs, make the dispatch object explicit and keep symbol options as a thin compatibility layer if needed:
+- Add dependencies to the project that imports them. Before removing a
+  dependency, check which project is active in launch scripts, build steps,
+  containers, examples and CI. A server started with `julia --project` may
+  depend on a package the library never imports. Preserve that workflow or
+  move the caller and its dependency to a dedicated environment together.
+- A top-level `ENV` lookup can capture the build machine's value during
+  precompilation. Read configuration in `__init__` for process-specific
+  setup or at use time if it can change. Test in a fresh process with a
+  different value after precompilation. See [[precompiling-julia-package]].
+- Locate costly code with [[profiling-julia-performance]]. For a known hot
+  path, compare implementations with [[applying-julia-performance-tips]].
+  Check mutation and aliasing when replacing a copy with a view.
 
-```julia
-abstract type AbstractModel end
+## Format and verify the change
 
-struct GaussianModel <: AbstractModel
-    baseline::Bool
-end
-
-GaussianModel(; baseline = true) = GaussianModel(baseline)
-
-fit_model(x, y; model::AbstractModel = GaussianModel()) =
-    fit_model(model, x, y)
-
-function fit_model(model::GaussianModel, x, y)
-    guess = initial_guess(x, y, model)
-    # gaussian-specific implementation
-end
-```
-
-Use a marker or configuration struct for the model choice, and use a separate result struct for fitted values. Do not mutate a model type into a mixed "algorithm plus fitted state" object unless that is clearly the public contract.
-
-```julia
-struct FitResult{P,T}
-    params::P
-    residuals::Vector{T}
-    converged::Bool
-end
-```
-
-This keeps `GaussianModel()` as the method-selection/configuration value and `FitResult` as the returned fitted state.
-
-### Type annotations
-
-- On **public** APIs, narrow signatures when it prevents misuse or clarifies the contract.
-- Inside the package, avoid over-constraining types everywhere; leave room for the compiler and for generic code.
-
-### Type stability
-
-- Investigate runtime dispatch that shows up in a hot loop. A small union of return types can be efficient.
-- Use [[applying-julia-performance-tips]] for function barriers, concrete field types and accumulator choices.
-
-## Code formatting (JuliaFormatter)
-
-- Format package sources with **[JuliaFormatter.jl](https://github.com/domluna/JuliaFormatter.jl)** so layout and whitespace stay consistent across contributors and CI.
-- Optionally commit a **`.JuliaFormatter.toml`** at the repository root (or rely on defaults) so everyone applies the same rules.
-
-From the package root:
+Follow the repository's formatter version and configuration. For
+[JuliaFormatter.jl](https://domluna.github.io/JuliaFormatter.jl/stable/api/)
+2.15, run this check from the package root in a tooling environment
+containing the formatter. Adjust the list to the files in scope.
 
 ```julia
 using JuliaFormatter
-format(".")  # formats src/, test/, etc. under the current directory
+
+files = ["src/MyPkg.jl", "src/baselines.jl", "src/center.jl", "test/runtests.jl"]
+format(files; overwrite = false, throw_on_error = true) || error("Formatting required")
 ```
 
-Run formatting before merging substantive edits; wire the same command into CI or pre-commit hooks if the team wants enforcement.
+To apply formatting, use `format(files; overwrite = true, throw_on_error = true)`.
+The boolean reports whether files were already formatted. Rerun the
+read-only check and review the diff after formatting. Leave unrelated
+files untouched.
 
-## Performance and allocations
+Use the direct run for local iteration after resolving the workspace.
+Run the full suite before merging.
 
-- Locate runtime bottlenecks with [[profiling-julia-performance]]. For a known hot path, compare alternatives with [[applying-julia-performance-tips]].
-- Keep mutation explicit in the API. A view can change what callers observe if they expect a copy.
-
-## Errors and documentation
-
-- Raise **`ArgumentError`**, **`DomainError`**, or other appropriate exceptions; messages should tell the caller what to fix.
-- Give **docstrings** to exported/public functions—ordinary docstrings above definitions integrate cleanly with Documenter.jl; use `@doc` when you attach documentation programmatically.
+```sh
+julia --project=test test/runtests.jl
+julia --project -e 'using Pkg; Pkg.test()'
+git diff --check
+```
