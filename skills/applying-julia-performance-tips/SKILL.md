@@ -182,7 +182,9 @@ For benchmarks that import a local package, [load the checkout](references/packa
   before changing how missing values are stored. Inspect the
   [accumulator inside the loop](references/specialization.md#keep-the-accumulator-type-stable)
   separately from the return type. Account for promotion and overflow.
-  Use `zero(x)` for a branch that must return the same numeric type as `x`.
+  If one branch returns `0`, try `zero(x)` when the caller needs the
+  type of `x`. [Check the array produced by `map`](references/numbers.md#check-the-element-type-after-mapping)
+  on data that exercises both branches.
 - For [closures](references/closures.md), decide which updates must stay
   visible. A `let` binding can ignore later reassignments while sharing a
   mutable object. A typed local converts values on assignment. If you see
