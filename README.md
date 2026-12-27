@@ -92,6 +92,10 @@ claude --plugin-dir /path/to/atelier-arith-julia-development-skills
 claude --plugin-url https://github.com/AtelierArith/atelier-arith-julia-development-skills/archive/main.zip
 ```
 
+To inspect the plugin without starting a session, append
+`plugin details aa-jl` to either command. Look for `aa-jl@inline` on the
+`Source` line and `applying-julia-performance-tips` in the skill list.
+
 ### Codex
 
 Use the [Codex CLI plugin commands](https://learn.chatgpt.com/docs/developer-commands?surface=cli#codex-plugin)
@@ -200,14 +204,22 @@ Follow the steps for the installation method you used.
 
 Auto-update is **off by default** for this third-party marketplace. To enable
 it, open `/plugin`, go to **Marketplaces** and select this marketplace.
-To update manually, refresh the catalog and update the installed plugin.
+To update manually, refresh the catalog, update the plugin and check
+the installed version and skill list.
 
 ```sh
-claude plugin marketplace update atelier-arith-julia-development-skills
-claude plugin update aa-jl@atelier-arith-julia-development-skills
+claude plugin marketplace update atelier-arith-julia-development-skills &&
+claude plugin update aa-jl@atelier-arith-julia-development-skills &&
+claude plugin details aa-jl@atelier-arith-julia-development-skills
 ```
 
 Run `/reload-plugins`, or start a new session, to load the update.
+
+If Claude Code reports that the plugin is current but a change on `main`
+is missing, compare the installed version with the [manifest](.claude-plugin/plugin.json).
+[Claude Code keeps the installed copy](https://code.claude.com/docs/en/plugins/publish#prepare-your-plugin-for-release)
+when the version stays the same. To try an unreleased change, load
+the checkout or archive [for a single session](#claude-code).
 
 ### Codex CLI plugin
 
@@ -215,8 +227,8 @@ Refresh the Git marketplace, install the current plugin from that
 snapshot and verify its version. Start a new session to load the update.
 
 ```sh
-codex plugin marketplace upgrade atelier-arith-julia-development-skills
-codex plugin add aa-jl@atelier-arith-julia-development-skills
+codex plugin marketplace upgrade atelier-arith-julia-development-skills &&
+codex plugin add aa-jl@atelier-arith-julia-development-skills &&
 codex plugin list --marketplace atelier-arith-julia-development-skills
 ```
 
@@ -345,3 +357,4 @@ from `agents/openai.yaml`.
    and [Codex manifest](.codex-plugin/plugin.json). Set both `metadata.version`
    and the `aa-jl` entry's `version` in the
    [marketplace](.claude-plugin/marketplace.json) to the same value.
+   Repeat this step when releasing changes to existing skills.
