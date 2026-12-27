@@ -12,6 +12,7 @@ This repository contains skill documentation for Claude Code, Codex, and OpenCod
 - `skills/documenting-julia-package/SKILL.md`
 - `skills/fixing-julia-exports/SKILL.md`
 - `skills/precompiling-julia-package/SKILL.md`
+- `skills/applying-julia-performance-tips/SKILL.md`
 - `skills/profiling-julia-performance/SKILL.md`
 - `skills/creating-julia-app/SKILL.md`
 - `skills/testing-julia-package/SKILL.md`

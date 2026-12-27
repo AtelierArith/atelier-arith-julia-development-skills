@@ -1,27 +1,21 @@
 ---
 name: profiling-julia-performance
-description: Use when Julia code is slower than expected at steady-state runtime (not just on its first call), or when you suspect type instability or unnecessary memory allocations, or when the user mentions profiling, Profile, JET.jl, AllocCheck.jl, @code_warntype, allocations, type stability, flamegraphs, or optimizing Julia performance. Measure and diagnose with Profile, JET.jl, and AllocCheck.jl before guessing at optimizations.
+description: Use when locating Julia runtime bottlenecks, tracing CPU time and allocations, or diagnosing dynamic dispatch with Profile, flamegraphs, @code_warntype, JET.jl, or AllocCheck.jl.
 ---
 
 # Profiling Julia performance
 
-When Julia code has insufficient runtime performance, do not start by rewriting
-it. Two root causes account for most slow Julia: **type instability** (the
-compiler cannot infer concrete types, so it falls back to dynamic dispatch) and
-**unnecessary memory allocations** (in hot loops, they trigger garbage
-collection and dominate the profile). Both are measurable, and fixing them
-usually matters far more than micro-tuning arithmetic.
-
-This skill covers three tools:
+Start with a representative slow workload and locate the expensive calls.
+Use the tool that answers the question at hand.
 
 - **`Profile`** — Julia's built-in statistical CPU and allocation profiler
   (standard library; there is no separate `Profile.jl` to install).
 - **`JET.jl`** — static analysis of type instability and potential errors.
 - **`AllocCheck.jl`** — static check that a function *may* allocate.
 
-First confirm the problem is runtime cost, not compilation latency. If the
-first call is slow but later calls are fast, the fix belongs in
-[[precompiling-julia-package]] instead.
+For package load or first-call latency, see [[precompiling-julia-package]].
+For a known hot path, see [[applying-julia-performance-tips]] to choose and
+benchmark a change.
 
 ## Step 1: Profile to find the hot code
 
@@ -120,8 +114,9 @@ Three practical caveats:
   `JuliaInterpreter.jl` via `Revise.jl`) prevent a working version. Do not make
   JET a runtime dependency of the package under study.
 
-`@code_warntype target_function(1, 2.0)` remains a useful zero-dependency
-spot check: red `Any`/`Union` types in the body mark instability.
+For a quick check in a script, load `InteractiveUtils` and run
+`@code_warntype target_function(1, 2.0)`. Inspect how the function uses
+values inferred as `Any`. Small unions can be efficient.
 
 ## Step 3: Verify allocation-freedom with AllocCheck.jl
 
@@ -165,21 +160,10 @@ allocation on paths your test inputs never exercised.
 
 ## Step 4: Fix the root cause
 
-Typical fixes, in rough order of impact:
-
-- **Constrain container element types.** `Any[]` or `[]` forces boxing; prefer
-  `Float64[]` or `Vector{Float64}(undef, n)`.
-- **Avoid non-`const` globals.** Non-const globals are type-unstable by nature;
-  make them `const` or pass them as arguments.
-- **Use function barriers.** Wrap unstable setup in a function and call a
-  type-stable inner function with concretely typed arguments.
-- **Stabilize return types.** A function returning different types on different
-  branches forces callers into dynamic dispatch; make all branches return the
-  same concrete type.
-- **Reduce allocations in hot loops.** Preallocate outputs, use in-place
-  (`mul!`, `@views`) operations, and avoid intermediate temporaries.
-- **Annotate only where needed.** Add `::T` assertions to document and enforce
-  the type at key boundaries, not everywhere.
+Use [[applying-julia-performance-tips]] to turn a finding into a targeted
+experiment. For example, if allocation samples point at a slice, compare
+a view with a copy and include the work that consumes the slice. Check
+whether the caller needs a snapshot before introducing aliasing.
 
 ## Step 5: Re-measure
 
