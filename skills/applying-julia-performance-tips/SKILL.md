@@ -205,12 +205,12 @@ setup. Save the inputs if they must be
   views. Use `@simd ivdep` only after ruling out loop-carried memory
   dependencies. In a [packed mask](references/array-benchmarks.md#avoid-concurrent-writes-to-a-packed-mask),
   different indices can share a storage word. Avoid concurrent writes.
-- **Floating point.** Check numerical requirements before using `@fastmath`
-  or flushing subnormals to zero. Keep checks for nonfinite values outside
-  `@fastmath`. Compare with an implementation that omits the macro.
-  The `--math-mode=ieee` flag can leave [macro rewrites](https://github.com/JuliaLang/julia/blob/v1.13.5/base/fastmath.jl)
-  in place. On Julia 1.13.5, `@fastmath isfinite(Inf)` returns `true` even
-  with that flag. Test [subnormal handling](references/numbers.md#isolate-changes-to-subnormal-handling)
+- **Floating point.** Check accuracy and nonfinite results before using
+  [`@fastmath`](references/numbers.md#check-fast-math-at-different-loop-lengths).
+  Even with finite inputs, a reciprocal can overflow. Keep both the
+  arithmetic and the check outside the macro when overflow must be
+  detected. Compare with code that omits the macro. Test
+  [subnormal handling](references/numbers.md#isolate-changes-to-subnormal-handling)
   in a separate process. The setting affects the current thread.
 - **Arithmetic.** Consider `abs2(z)` for squared magnitudes and `div`, `fld`
   or `cld` for integer division with the intended rounding. Check result types

@@ -11,6 +11,7 @@ with BenchmarkTools. The last example also uses MutableArithmetics.
 | A shortcut changes rounding or overflows | [Quotients and squared magnitudes](#check-arithmetic-shortcuts-at-the-limits) |
 | A temporary holds just three values | [Widening in `sum`](#remove-a-tiny-array-without-changing-the-sum) |
 | A loop may reorder additions | [Reduction error with `@simd`](#check-a-reduction-before-enabling-simd) |
+| A scalar result changes in a loop | [Reciprocals and `@fastmath`](#check-fast-math-at-different-loop-lengths) |
 | Tiny floating-point values affect throughput | [Subnormal handling on one thread](#isolate-changes-to-subnormal-handling) |
 | Large integers allocate inside a loop | [Private `BigInt` buffers](#reuse-a-private-bigint-accumulator) |
 
@@ -165,6 +166,69 @@ processor do not establish that reordering is safe.
 For loops that write arrays, check whether an iteration reads a value
 written by another. The stronger `@simd ivdep` promises there are no
 loop-carried memory dependencies. Overlapping views can invalidate it.
+
+## Check fast math at different loop lengths
+
+Even with finite inputs and an exact finite answer, an intermediate
+value can overflow. Test the whole loop before using
+[`@fastmath`](https://docs.julialang.org/en/v1/base/math/#Base.FastMath.@fastmath).
+The annotated paths here illustrate failure cases.
+
+Save this as `ratios.jl`. Run `julia --startup-file=no ratios.jl`
+and repeat with `julia --startup-file=no --math-mode=ieee ratios.jl`.
+The example needs a nonzero subnormal divisor. If the first assertion
+fails, check the [subnormal setting](#isolate-changes-to-subnormal-handling).
+
+```julia
+function quotients!(out, xs, d, divide)
+    for i in eachindex(out, xs)
+        out[i] = divide(xs[i], d)
+    end
+    return out
+end
+
+fast_divide(x, d) = @fastmath x / d
+
+@show VERSION get_zero_subnormals()
+d = floatmin(Float64) / 8
+@assert d > 0
+@show inv(d)
+for n in (1, 1024, 1025)
+    xs = fill(d, n)
+    expected = quotients!(similar(xs), xs, d, /)
+    actual = quotients!(similar(xs), xs, d, fast_divide)
+    @assert all(==(1.0), expected)
+    @show n count(isfinite, actual) count(==(1.0), actual)
+end
+
+function checked_result(x, y)
+    r = @fastmath x / y
+    return isfinite(r) ? r : nothing
+end
+
+@show checked_result(floatmax(Float64), 0.5)
+@show isfinite(Inf) (@fastmath isfinite(Inf))
+```
+
+- Each division should give one. The compiler can [replace division
+  with multiplication by the reciprocal](https://llvm.org/docs/LangRef.html#fast-math-flags).
+  Here `inv(d)` overflows. In one x86-64 run on Julia 1.13.5, a
+  single division gave `1.0`, a batch of 1,024 had no finite results
+  and a batch of 1,025 had one. The vectorized part of a loop and
+  its last scalar iteration can use different instructions.
+  Test short and long inputs, including a length with a remainder.
+  Repeat inside the caller since inlining can change which operations
+  the compiler selects.
+- The intended result of `checked_result` on overflow is `nothing`.
+  The call above returned `Inf` in the same run. Even with the check
+  outside the macro, the compiler can assume the annotated division
+  produces a finite result. Remove `@fastmath` from the division and
+  verify that the call returns `nothing`.
+- Compare with code that omits the macro. On Julia 1.13.5,
+  `--math-mode=ieee` can change the division while leaving
+  [macro rewrites](https://github.com/JuliaLang/julia/blob/v1.13.5/base/fastmath.jl)
+  in place. The final expression still reports `true` for
+  `@fastmath isfinite(Inf)`.
 
 ## Isolate changes to subnormal handling
 
