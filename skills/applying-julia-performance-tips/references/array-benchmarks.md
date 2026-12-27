@@ -316,3 +316,59 @@ input column, but `cross` can still allocate its result. If both alternatives
 avoid that cost, weigh the readability of the vector expression against
 the import and first-call costs of a new dependency. Avoid creating a new
 static type for every batch size.
+
+## Validate indices read from another array
+
+In `data[idx[j]]`, iterating over `eachindex(idx)` gives valid values
+of `j`. The values stored in `idx` can still point outside `data`.
+For dense `Float64` data and `Int` positions, compare checking each
+read with validating the entire list first.
+
+```julia
+using BenchmarkTools, Random, Test
+
+function checked_sum(data, idx)
+    total = 0.0
+    for i in idx
+        total += data[i]
+    end
+    return total
+end
+
+function prechecked_sum(data::Vector{Float64}, idx::Vector{Int})
+    checkbounds(data, idx)
+    total = 0.0
+    for i in idx
+        total += @inbounds data[i]
+    end
+    return total
+end
+
+rng = Xoshiro(42)
+data = rand(rng, 4096)
+idx = rand(rng, eachindex(data), 8192)
+@test checked_sum(data, idx) == prechecked_sum(data, idx)
+@test prechecked_sum(data, Int[]) == 0.0
+@test prechecked_sum([2.0, 3.0], [2, 1, 2]) == 8.0
+@test_throws BoundsError prechecked_sum(data, [1, length(data) + 1])
+display(@benchmark checked_sum($data, $idx))
+display(@benchmark prechecked_sum($data, $idx))
+```
+
+- [`checkbounds(data, idx)`](https://docs.julialang.org/en/v1/base/arrays/#Base.checkbounds)
+  checks every requested position for this `Vector{Int}` and throws
+  on invalid input. Keep the data size and indices unchanged throughout
+  validation and use. Compare the exceptions too. On Julia 1.13.5,
+  the checked loop reports the first bad index. The precheck reports
+  the entire index vector.
+- A [Boolean mask](https://docs.julialang.org/en/v1/manual/arrays/#Logical-indexing)
+  selects the positions of its true entries. Keep that case separate.
+  Converting a mask to integers turns each false entry into index zero.
+- Run the example with `julia --startup-file=no --check-bounds=yes --project=. arrays.jl`
+  to exercise the annotated reads with checks enabled. Restore normal
+  settings and compare the whole call, including validation. An extra
+  pass over the index list can cost more than the checks it replaces.
+- For generic arrays, `1:length(data)` can miss valid indices and include
+  invalid ones. Test offset axes. If the API requires one-based indexing,
+  enforce it with [`Base.require_one_based_indexing(data)`](https://docs.julialang.org/en/v1/base/arrays/#Base.require_one_based_indexing).
+  This still leaves the index values to check.
