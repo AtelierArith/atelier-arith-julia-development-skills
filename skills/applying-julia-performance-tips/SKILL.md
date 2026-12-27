@@ -17,6 +17,8 @@ For an optimization, compare against the original implementation.
   For slow imports in a script, run `using InteractiveUtils` before
   `@time_imports using MyPkg`. Substitute the actual package name.
   Check expensive dependencies and `__init__` before adding a workload.
+  If a costly import serves only an optional feature, evaluate a package
+  extension with [[developing-julia-package]].
 - If a Julia 1.13+ script appears to stall, use
   [expression tracing](https://docs.julialang.org/en/v1/manual/performance-tips/#Tracing-expression-evaluation).
   Replace `script.jl` with the entry point in

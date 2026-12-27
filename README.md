@@ -7,7 +7,7 @@ Plugin containing Julia development skills for **Claude Code**, **Codex**, and *
 - `finding-latest-julia-version` — resolve the latest stable Julia version number from official metadata
 - `installing-julia` — diagnose PATH and Juliaup version mismatches and provide official installation guidance without running installers
 - `generating-julia-package` — create Julia project environments and package layouts
-- `developing-julia-package` — write Julia packages idiomatically
+- `developing-julia-package` — organize modules, design APIs and test [optional package extensions](skills/developing-julia-package/references/package-extensions.md)
 - `developing-julia-rust-bindings` — implement Julia interfaces to Rust libraries and reproduce native failures
 - `auditing-julia-package-practices` — review a package against these practices and suggest prioritized fixes
 - `documenting-julia-package` — build and publish package docs with Documenter.jl (makedocs, doctests, GitHub Pages)
@@ -237,7 +237,9 @@ from `agents/openai.yaml`.
     │   └── agents/openai.yaml
     ├── developing-julia-package/
     │   ├── SKILL.md
-    │   └── agents/openai.yaml
+    │   ├── agents/openai.yaml
+    │   └── references/
+    │       └── package-extensions.md
     ├── developing-julia-rust-bindings/
     │   ├── SKILL.md
     │   ├── agents/openai.yaml
