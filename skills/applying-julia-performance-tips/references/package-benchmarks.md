@@ -13,6 +13,7 @@ the package name, source path, call and expected result together.
 
 ```julia
 using BenchmarkTools, MyPkg
+@show VERSION Base.active_project() pkgversion(BenchmarkTools)
 @assert samefile(pathof(MyPkg), "src/MyPkg.jl")
 signal = collect(1.0:4096.0)
 result = MyPkg.center_signal(signal)
@@ -24,6 +25,17 @@ display(@benchmark MyPkg.center_signal($signal))
 This times the call and its result allocation. Input construction, loading
 and correctness checks stay outside the measurement. Record the Julia
 version, resolved dependencies, thread settings and revision for each run.
+
+Check the manifest path in the [`Pkg.status`](https://pkgdocs.julialang.org/v1/api/#Pkg.status)
+output below. Confirm the file exists. Pkg can print the intended path
+before the first resolution. A workspace can use `benchmark/Project.toml`
+with a manifest at the root. Julia 1.10.8+ prefers a matching
+[version-specific manifest](https://pkgdocs.julialang.org/v1/toml-files/#Different-Manifests-for-Different-Julia-versions).
+For example, Julia 1.13 can select `Manifest-v1.13.toml` even when
+`Manifest.toml` is present.
+
+Use `pkgversion` on other relevant loaded modules too. Compare versions
+before attributing a timing change to a source edit.
 
 ## Run a one-off comparison
 
@@ -46,9 +58,8 @@ julia --startup-file=no -e '
 The temporary environment resolves its own dependencies. It can select a
 different version from the one pinned in the package manifest while leaving
 that manifest untouched. In [offline mode](https://pkgdocs.julialang.org/v1/managing-packages/#Offline-Mode),
-Pkg chooses among already downloaded versions. Compare the reported versions
-before attributing a timing change to the source edit. Use the package
-workspace to share its manifest.
+Pkg chooses among already downloaded versions. Use the package workspace
+to share its manifest.
 
 ## Keep benchmarks in a Julia 1.12+ workspace
 
@@ -84,6 +95,27 @@ julia --startup-file=no --project=benchmark benchmark/bench.jl
 Keep BenchmarkTools out of the package's runtime dependencies. Verify the
 package with [[testing-julia-package]] and `julia --project -e 'using Pkg; Pkg.test()'`.
 
+### If the new dependency is missing after resolution
+
+Check for a BenchmarkTools entry with a version in the selected manifest.
+Pkg can list the name alone before resolving it. When migrating a fully
+pinned manifest from Julia 1.10 or 1.11, `Pkg.resolve()` can report
+`All dependencies are pinned` and exit successfully without adding the
+workspace dependencies.
+
+In a clean copy, try reapplying an **existing** version
+[pin](https://pkgdocs.julialang.org/v1/api/#Pkg.pin) on a registered direct
+dependency of the root. For example, if OffsetArrays is already pinned,
+run the following from the root.
+
+```sh
+julia --startup-file=no --project=. -e 'using Pkg; Pkg.pin("OffsetArrays")'
+```
+
+Check that the project files, original versions and pins are intact.
+Verify the manifest points to the checkout and includes the new
+dependencies. Rerun the benchmark and package tests.
+
 ## Avoid converting an entire input array
 
 First establish the required arithmetic. With the example package,
@@ -101,6 +133,7 @@ delegates to the first to preserve its error.
 
 ```julia
 using BenchmarkTools, MyPkg
+@show VERSION Base.active_project() pkgversion(BenchmarkTools)
 @assert samefile(pathof(MyPkg), "src/MyPkg.jl")
 
 widen_samples(x::Vector{UInt8}) = MyPkg.center_signal(Int16.(x))
