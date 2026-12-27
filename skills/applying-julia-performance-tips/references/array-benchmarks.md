@@ -1,9 +1,10 @@
 # Compare Julia array optimizations
 
-Run the experiment that matches the measured cost. Each section works on
-its own in a project with BenchmarkTools. Save the selected code as
-`arrays.jl` and run `julia --startup-file=no --project=. arrays.jl` from that
-project. To check the whole sequence, combine the examples in order.
+Choose the experiment that matches the measured cost. Each of the first
+three sections runs independently in a project with BenchmarkTools. Save
+the selected Julia code as `arrays.jl` and run
+`julia --startup-file=no --project=. arrays.jl` from that project. The last
+section includes a separate setup for StaticArrays.
 
 Use representative shapes and element types for the real comparison. Check
 values, axes, mutation and storage sharing before interpreting timings.
@@ -145,3 +146,84 @@ Compare the median time and memory for one scan and for 19 scans.
 `$data[$idx]` times the copy. Interpolating the whole slice as
 `$(data[idx])` would copy it before timing starts. Repeat with the caller's
 index pattern and check whether an independent snapshot is required.
+
+## Try a fixed-size inner operation
+
+Consider [StaticArrays.jl](https://juliaarrays.github.io/StaticArrays.jl/stable/api/)
+when the shape of a small operation is known before execution. A batch
+of 3D cross products has a fixed point dimension and a variable number
+of points. Keep the batch in ordinary matrices and try an `SVector{3}`
+for each point.
+
+This optional example also needs StaticArrays. To try it outside a package,
+save it as `crosses.jl` and run it in a temporary environment.
+
+```sh
+julia --startup-file=no -e '
+    using Pkg
+    Pkg.activate(; temp=true)
+    Pkg.add(["BenchmarkTools", "StaticArrays"])
+    include("crosses.jl")
+'
+```
+
+Use dense, three-row `Float64` matrices and a disjoint output. Compare
+`cross` on column views, `cross` on static vectors and a loop that writes
+the components directly. All three measurements include reading the
+inputs and writing the result. The second includes the conversions.
+
+```julia
+using BenchmarkTools, Random
+using LinearAlgebra: cross
+using StaticArrays: SVector
+
+function check_shapes(out, a, b)
+    axes(out) == axes(a) == axes(b) && size(a, 1) == 3 ||
+        throw(DimensionMismatch("expected three matching 3 × n matrices"))
+    return nothing
+end
+
+point3(v) = SVector{3}(v)
+function crosses!(out, a, b, point)
+    check_shapes(out, a, b)
+    for j in axes(a, 2)
+        u = point(view(a, :, j))
+        v = point(view(b, :, j))
+        out[:, j] .= cross(u, v)
+    end
+    return out
+end
+
+function scalar_crosses!(out, a, b)
+    check_shapes(out, a, b)
+    for j in axes(a, 2)
+        a1, a2, a3 = a[1, j], a[2, j], a[3, j]
+        b1, b2, b3 = b[1, j], b[2, j], b[3, j]
+        out[1, j] = a2*b3 - a3*b2
+        out[2, j] = a3*b1 - a1*b3
+        out[3, j] = a1*b2 - a2*b1
+    end
+    return out
+end
+
+rng = Xoshiro(42)
+a = rand(rng, 3, 4096)
+b = rand(rng, 3, 4096)
+out = similar(a)
+baseline = crosses!(similar(a), a, b, identity)
+@assert crosses!(out, a, b, point3) === out
+@assert all(isapprox.(out, baseline; atol=8 * eps(Float64), rtol=0.0))
+@assert scalar_crosses!(out, a, b) === out
+@assert all(isapprox.(out, baseline; atol=8 * eps(Float64), rtol=0.0))
+
+display(@benchmark crosses!($out, $a, $b, identity))
+display(@benchmark crosses!($out, $a, $b, point3))
+display(@benchmark scalar_crosses!($out, $a, $b))
+```
+
+The absolute tolerance here assumes unit-scale inputs. Recheck it for the
+actual data. Compare a small batch with a large one. A view shares the
+input column, but `cross` can still allocate its result. If both alternatives
+avoid that cost, weigh the readability of the vector expression against
+the import and first-call costs of a new dependency. Avoid creating a new
+static type for every batch size.
