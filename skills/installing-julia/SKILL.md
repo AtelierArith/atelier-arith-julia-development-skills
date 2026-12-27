@@ -1,51 +1,54 @@
 ---
 name: installing-julia
-description: Use when your machine does not have the JuliaLang runtime; guide the user to the official Julia installation page instead of running install scripts
+description: Use when Julia is missing, the julia command is unavailable in the current shell, or the user needs official Julia installation guidance.
 ---
 
 # Installing Julia
 
-If your machine does not have the Julia programming language runtime installed,
-do **not** run installation scripts on the user's behalf. Installation changes
-the user's machine (shell profiles, `PATH`, installed toolchains), so the user
-should perform it deliberately and with full visibility.
+## Check the current shell
 
-Instead, point the user to the official Julia installation instructions and let
-them choose and run the method themselves.
+A missing command can indicate a PATH or environment issue. Check the shell
+where Julia is needed, especially inside a container, IDE or remote session.
 
-## What to do
+```sh
+command -v julia
+command -v juliaup
+```
 
-1. Tell the user that Julia is not installed and that you will not install it
-   automatically because installation modifies their machine.
-2. Direct them to the official page: <https://julialang.org/install/>.
-3. Summarize the officially offered options so they can pick one, without
-   executing any of them:
+In PowerShell, use the following commands.
 
-   - **`juliaup`** — the recommended version manager; also lets you switch
-     between multiple Julia versions. Official instructions:
-     <https://julialang.org/install/#juliaup>
-   - **Direct download** — download the platform-specific installer or archive
-     from the downloads page and follow the on-page steps:
-     <https://julialang.org/downloads/>
-   - **Package managers** — official guidance for Homebrew, `winget`, and
-     Linux distribution packages is linked from the install page.
+```powershell
+Get-Command julia -ErrorAction SilentlyContinue
+Get-Command juliaup -ErrorAction SilentlyContinue
+```
 
-4. After the user installs Julia, ask them to confirm by running:
+When Juliaup is present, inspect installed channels with `juliaup status`.
+If a runtime is already available, compare `julia --version` with the project
+requirements. Use a compatible existing runtime when possible. For a specific
+release or LTS request, see [[finding-latest-julia-version]].
 
-   ```sh
-   julia --version
-   ```
+## Guide the user through installation
 
-   Then continue with the task (for example, package development with
-   [[generating-julia-package]]).
+Use the current [official instructions](https://julialang.org/downloads/)
+for the user's operating system. For a typical setup, recommend Juliaup to
+manage Julia versions. For a standalone installer or archive, point to
+[manual downloads](https://julialang.org/downloads/manual-downloads/) and
+the [platform instructions](https://julialang.org/downloads/platform/).
+Match the operating system and CPU architecture.
 
-## Notes
+Let the user choose and run the installation. Do not automatically run
+installer scripts or change shell profiles, PATH or the default Juliaup
+channel. If the user asks you to install Julia, show the exact commands
+from the current official instructions and confirm the intended changes
+before running them.
 
-- Treat the official pages above as the source of truth. Installation commands
-  and supported platforms change over time, so do not paste remembered commands
-  as if they were current.
-- For choosing a version to install (rather than how to install it), see
-  [[finding-latest-julia-version]].
-- If the user explicitly asks you to run the commands yourself, present the
-  exact commands from the official page first and get their confirmation before
-  running anything.
+## Verify the result
+
+If PATH changed, open a fresh shell in the target environment. Check which
+executable resolves and run
+
+```sh
+julia --version
+```
+
+Report the detected version, then resume the original task.
