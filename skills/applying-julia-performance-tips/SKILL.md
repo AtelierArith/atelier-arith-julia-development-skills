@@ -1,6 +1,6 @@
 ---
 name: applying-julia-performance-tips
-description: Use when applying the Julia manual's Performance Tips to review or optimize a function, loop, or array operation, including type stability, function barriers, preallocation, views, broadcast fusion, memory order, SIMD, and BLAS threading.
+description: Use when applying the Julia manual's Performance Tips to review or optimize a function, loop, or array operation, including type stability, captured variables, function barriers, preallocation, views, broadcast fusion, memory order, SIMD, and BLAS threading.
 ---
 
 # Applying Julia Performance Tips
@@ -61,9 +61,9 @@ run_transform(t::Transform) = map(t.apply, t.data)
   Trace a poorly inferred value to an expensive use. Small unions can be
   efficient. Choose an accumulator that handles promotion and overflow, and
   use `zero(x)` for a branch that must return the same numeric type as `x`.
-- If a closure boxes a reassigned binding, capture the final value with
-  `let scale = scale` only when later reassignments should be invisible.
-  A recursive closure can call itself via `(@__FUNCTION__)(args...)` on Julia 1.13+.
+- For closures, check which updates must remain visible. See the shared
+  cutoff example below. A recursive closure can call itself via
+  `(@__FUNCTION__)(args...)` on Julia 1.13+.
 - For pass-through `Function`, `Type` or `Vararg` arguments, check actual
   specializations with `Base.specializations(@which f(x))` after normal calls.
   `@code_typed` can request specialization itself. Try a parameter such as
@@ -227,6 +227,53 @@ Compare the median time and memory for one scan and for 19 scans.
 `$data[$idx]` times the copy. Interpolating the whole slice as
 `$(data[idx])` would copy it before timing starts. Repeat with the caller's
 index pattern and check whether an independent snapshot is required.
+
+## Preserve updates to a captured variable
+
+When a [captured variable](https://docs.julialang.org/en/v1/manual/performance-tips/#man-performance-captured)
+appears as `Core.Box`, inspect the types reaching the operation that uses it.
+A `let cutoff = cutoff` block creates a new binding. Use it only if the
+closure should ignore later reassignments in the outer scope.
+
+Here the predicate must see each update. Both versions accept only
+`Float64` cutoffs. Append this example to `bench.jl` to compare the same
+scan with and without a type declaration on the shared variable.
+
+```julia
+using BenchmarkTools, InteractiveUtils
+
+function make_filter(start::Float64)
+    cutoff = start
+    above(x) = x > cutoff
+    update!(value::Float64) = (cutoff = value)
+    return above, update!
+end
+
+function make_typed_filter(start::Float64)
+    cutoff::Float64 = start
+    above(x) = x > cutoff
+    update!(value::Float64) = (cutoff = value)
+    return above, update!
+end
+
+values_to_check = rand(4096)
+for create in (make_filter, make_typed_filter)
+    above, update! = create(0.25)
+    @assert above(0.5)
+    update!(0.75)
+    @assert !above(0.5)
+    @assert count(above, values_to_check) == count(>(0.75), values_to_check)
+    @show create fieldtypes(typeof(above))
+    @code_warntype above(0.5)
+    display(@benchmark count($above, $values_to_check))
+end
+```
+
+Both predicates can still use a box. Follow the read of `cutoff` through
+any type assertion to the comparison. Look for an inferred `Bool` return
+and compare allocations in `count`. The benchmark excludes construction
+and updates. Include them if they matter to the caller. A typed local
+converts values on assignment, so check which types the original setter accepts.
 
 ## Check special cases before applying low-level changes
 
