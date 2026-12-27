@@ -38,15 +38,19 @@ Keep the caller's input unchanged. Compare the original and revised code with
 the same 512 × 128 Float64 matrix, including the time to allocate the result.
 ```
 
-Include representative input sizes and any requirements for accuracy,
-mutation or memory use. If the bottleneck is unknown, start with profiling.
-The [array benchmarks](skills/applying-julia-performance-tips/references/array-benchmarks.md)
-show when to fuse operations, reuse storage or copy a slice.
-For large matrix products, [compare BLAS threads and backends](skills/applying-julia-performance-tips/references/linear-algebra.md).
-Use the [numerical examples](skills/applying-julia-performance-tips/references/numbers.md)
-to check integer overflow, rounding error, subnormal values or `BigInt` allocations.
-For a package change, [benchmark the local checkout](skills/applying-julia-performance-tips/references/package-benchmarks.md)
-and check the dependency versions used for both runs.
+Include representative inputs and any requirements for accuracy, mutation
+or memory use. Choose an example for the problem you are investigating.
+
+- Check [what a benchmark measures](skills/applying-julia-performance-tips/references/trials.md) and
+  [which checkout and dependency versions it uses](skills/applying-julia-performance-tips/references/package-benchmarks.md).
+- Investigate [dispatch inside a loop](skills/applying-julia-performance-tips/references/specialization.md)
+  or [variables captured by a closure](skills/applying-julia-performance-tips/references/closures.md).
+- Compare [array storage, views and broadcast fusion](skills/applying-julia-performance-tips/references/array-benchmarks.md)
+  or [BLAS threads and backends](skills/applying-julia-performance-tips/references/linear-algebra.md).
+- Check [overflow, rounding, subnormals and `BigInt` allocations](skills/applying-julia-performance-tips/references/numbers.md)
+  before accepting a faster calculation.
+- Measure [text output, logging or calls to workers](skills/applying-julia-performance-tips/references/io.md)
+  from the caller's perspective.
 
 ## Installation
 
