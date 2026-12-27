@@ -163,11 +163,10 @@ or shared storage must be preserved before changing the representation.
 
 ## Follow a small union through a branch
 
-A search should return the original index or `nothing` when there is
-no match. Compare vectors with identical values and different element
-types. Check how the compiler handles
+Find the original index of the first positive value, or `nothing` if
+there is no match. Compare how the compiler handles
 [`missing`](https://docs.julialang.org/en/v1/manual/missing/#Arrays-With-Missing-Values)
-before changing storage.
+in vectors with the same values and different element types.
 
 ```julia
 using BenchmarkTools, InteractiveUtils, Test
@@ -182,6 +181,10 @@ function first_positive(xs)
 end
 
 using_indices(xs) = findfirst(>(0), skipmissing(xs))
+by_branch(x) = ismissing(x) ? false : x > 0
+by_method(::Missing) = false
+by_method(x) = x > 0
+
 values = Union{Missing,Float64}[missing, -1, missing, 2]
 @test first_positive(values) === using_indices(values) === 4
 @test findfirst(>(0), collect(skipmissing(values))) === 2
@@ -197,6 +200,13 @@ wide = Vector{Any}(xs)
 display(@benchmark first_positive($xs))
 display(@benchmark first_positive($wide))
 display(@benchmark using_indices($xs))
+display(@code_typed by_branch(1.0))
+display(@code_typed by_branch(missing))
+for f in (by_branch, by_method)
+    @test findfirst(f, xs) === 4096
+    @show f
+    display(@benchmark findfirst($f, $xs))
+end
 ```
 
 - Julia can infer `Union{Nothing,Int}` for both calls to `first_positive`.
@@ -207,6 +217,11 @@ display(@benchmark using_indices($xs))
 - [`skipmissing`](https://docs.julialang.org/en/v1/manual/missing/#Skipping-Missing-Values)
   lets `findfirst` return the original index. Collecting the remaining
   values first changes the answer from four to two here.
+- Inspect `by_branch` with
+  [`@code_typed`](https://docs.julialang.org/en/v1/stdlib/InteractiveUtils/#InteractiveUtils.@code_typed).
+  Look for a numeric comparison for `Float64` and a constant `false`
+  for `missing`. Measure both predicates in the same `findfirst` call.
+  Test any custom `ismissing` methods too. Only `missing` matches `::Missing`.
 - Vary the position of the first match and the fraction of missing
   values. These trials start with existing vectors. Include any
   conversion required by the caller and check that it preserves
