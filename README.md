@@ -5,7 +5,7 @@ Plugin containing Julia development skills for **Claude Code**, **Codex**, and *
 ## Included Skills
 
 - `finding-latest-julia-version` — resolve the latest stable Julia version number from official metadata
-- `installing-julia` — point the user to the official Julia installation instructions (does not run install scripts)
+- `installing-julia` — diagnose PATH and Juliaup version mismatches and provide official installation guidance without running installers
 - `generating-julia-package` — create Julia project environments and package layouts
 - `developing-julia-package` — write Julia packages idiomatically
 - `developing-julia-rust-bindings` — implement Julia interfaces to Rust libraries and reproduce native failures

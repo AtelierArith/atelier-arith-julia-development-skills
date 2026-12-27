@@ -1,6 +1,6 @@
 ---
 name: installing-julia
-description: Use when Julia is missing, the julia command is unavailable in the current shell, or the user needs official Julia installation guidance.
+description: Use when Julia is missing, the shell or IDE starts an unexpected Julia version, or the user needs Juliaup channel, PATH or installation guidance.
 ---
 
 # Installing Julia
@@ -15,17 +15,55 @@ command -v julia
 command -v juliaup
 ```
 
-In PowerShell, use the following commands.
+In Bash or Zsh, `type -a julia` lists competing commands. In PowerShell,
+include all matches and check the first result for each name.
 
 ```powershell
-Get-Command julia -ErrorAction SilentlyContinue
-Get-Command juliaup -ErrorAction SilentlyContinue
+Get-Command -Name julia,juliaup -All -ErrorAction SilentlyContinue |
+  Format-List CommandType,Name,Path
 ```
 
-When Juliaup is present, inspect installed channels with `juliaup status`.
-If a runtime is already available, compare `julia --version` with the project
-requirements. Use a compatible existing runtime when possible. For a specific
-release or LTS request, see [[finding-latest-julia-version]].
+If Julia is available, compare `julia --version` with the project's
+requirements. Use a compatible existing runtime when possible. For a
+specific release or LTS request, see [[finding-latest-julia-version]].
+
+## Diagnose an unexpected runtime
+
+Run this from the package root. Match the failing command's project flag
+and working directory when reproducing a problem. The example skips the
+user's startup file.
+
+```sh
+julia --startup-file=no --project=. -e '@show VERSION Sys.ARCH Sys.KERNEL Sys.BINDIR Base.active_project()'
+```
+
+Compare the version, architecture, binary directory and active project with
+the same values in the IDE or notebook. A shell can find both `juliaup` and
+a standalone `julia`. If `+release` appears in a file-open error, check which
+executable the shell selected.
+
+When Juliaup is present, check installed channels and directory overrides.
+
+```sh
+juliaup status
+juliaup override status
+```
+
+Check [Juliaup's selection order](https://github.com/JuliaLang/juliaup#overrides)
+from the first applicable setting down to the default.
+
+1. An explicit `+channel` immediately after `julia`.
+2. The `JULIAUP_CHANNEL` environment variable in the launching process.
+3. A directory override for the working directory or an ancestor.
+4. The active project's manifest when automatic selection is enabled.
+  If `juliaup config --help` lists `manifestversiondetect`, inspect its
+  value with `juliaup config manifestversiondetect`.
+5. The default channel marked in `juliaup status`.
+
+To check a channel for one invocation, use the Juliaup launcher with an
+**installed** channel from the status output, for example
+`julia +release --version`. Requesting a missing channel can trigger an
+installation. Keep the user's default and overrides intact.
 
 ## Guide the user through installation
 
