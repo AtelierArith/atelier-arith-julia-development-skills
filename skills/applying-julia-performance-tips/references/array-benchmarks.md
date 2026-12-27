@@ -14,6 +14,7 @@ Compare median time, allocated bytes and allocation counts.
 | Broadcasting builds temporaries or repeats an expensive call | [Fusion and caching](#measure-both-directions-of-broadcast-fusion) |
 | A loop allocates after reading a configuration | [Function barriers and output reuse](#separate-dynamic-setup-from-buffer-reuse) |
 | A slice is scanned repeatedly | [A view and a single copy](#compare-a-view-with-a-copy) |
+| Several writes target the same index | [Repeated indices and `@views`](#check-repeated-indices-before-using-views) |
 | Transposing a matrix changes performance | [Strides and loop order](#match-loop-order-to-storage) |
 | Each item has a small fixed shape | [Views, `SVector` and scalar arithmetic](#try-a-fixed-size-inner-operation) |
 | An index comes from another array | [Checks before or inside the loop](#validate-indices-read-from-another-array) |
@@ -184,6 +185,63 @@ Compare the median time and memory for one scan and for 19 scans.
 `$data[$idx]` times the copy. Interpolating the whole slice as
 `$(data[idx])` would copy it before timing starts. Repeat with the caller's
 index pattern and check whether an independent snapshot is required.
+
+## Check repeated indices before using views
+
+For a dense vector of counters, decide whether an update applies once
+per distinct index or once per occurrence. Keep `ids` separate from `x`.
+Here `x[ids] .+= 1` works like `x[ids] .= x[ids] .+ 1`. The
+[slice on the right](https://docs.julialang.org/en/v1/base/arrays/#Base.@view)
+copies the selected values. [`@views`](https://docs.julialang.org/en/v1/base/arrays/#Base.@views)
+lets that read share storage with the destination.
+
+```julia
+using BenchmarkTools, Random
+
+function sliced!(x, ids)
+    x[ids] .+= 1
+    return x
+end
+
+function viewed!(x, ids)
+    @views x[ids] .+= 1
+    return x
+end
+
+function increment!(x, ids)
+    checkbounds(x, ids)
+    for i in ids
+        x[i] += 1
+    end
+    return x
+end
+
+ids = [1, 1, 3]
+@show sliced!(zeros(Int, 3), ids) viewed!(zeros(Int, 3), ids)
+@assert increment!(zeros(Int, 3), ids) == [2, 0, 1]
+@assert increment!(zeros(Int, 3), unique(ids)) == [1, 0, 1]
+
+indices = randperm(Xoshiro(42), 4096)
+initial = zeros(Int, length(indices))
+for f in (sliced!, viewed!, increment!)
+    @assert all(==(1), f(copy(initial), indices))
+    @show f
+    display(@benchmark $f(x, $indices) setup=(x = copy($initial)) evals=1)
+end
+```
+
+- On Julia 1.13.5, `sliced!` produced `[1, 0, 1]` and `viewed!`
+  produced `[2, 0, 1]`. A read through the view could see the earlier
+  write. Avoid relying on the order of writes in a broadcast.
+- Use a serial loop to count every occurrence. For one increment per
+  distinct index, use [`unique(ids)`](https://docs.julialang.org/en/v1/base/collections/#Base.unique)
+  and include its cost if the caller must compute it.
+  [`checkbounds`](https://docs.julialang.org/en/v1/base/arrays/#Base.checkbounds)
+  checks all indices before the first write. A loop that checks one index
+  at a time can leave a partial update on error.
+- The benchmark uses a permutation so all three operations agree.
+  Each sample starts with a fresh copy outside the timed section.
+  Repeat with the caller's index pattern after checking the result.
 
 ## Match loop order to storage
 
