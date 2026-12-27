@@ -40,6 +40,8 @@ the same 512 × 128 Float64 matrix, including the time to allocate the result.
 
 Include representative input sizes and any requirements for accuracy,
 mutation or memory use. If the bottleneck is unknown, start with profiling.
+For a package change, [benchmark the local checkout](skills/applying-julia-performance-tips/references/package-benchmarks.md)
+and check the dependency versions used for both runs.
 
 ## Installation
 
@@ -221,7 +223,9 @@ from `agents/openai.yaml`.
 └── skills/
     ├── applying-julia-performance-tips/
     │   ├── SKILL.md
-    │   └── agents/openai.yaml
+    │   ├── agents/openai.yaml
+    │   └── references/
+    │       └── package-benchmarks.md
     ├── auditing-julia-package-practices/
     │   ├── SKILL.md
     │   └── agents/openai.yaml

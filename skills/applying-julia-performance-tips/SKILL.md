@@ -30,6 +30,10 @@ For an optimization, compare against the original implementation.
 - For a known hot path, use the caller's input types, sizes, layout and thread
   settings. Warm up each variant. Run `@time` and `@allocated` inside a function
   for a quick check. Distinguish the required result from temporary storage.
+- For a [local package benchmark](references/package-benchmarks.md), check
+  that Julia loads the intended checkout and dependency versions. Use the
+  existing benchmark project when available. A fresh temporary environment
+  can resolve different versions even when it tracks the same source tree.
 
 ## Improve [type inference](https://docs.julialang.org/en/v1/manual/performance-tips/#Type-inference)
 
