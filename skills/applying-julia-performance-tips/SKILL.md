@@ -131,8 +131,10 @@ setup. Save the inputs if they must be
   Run `using InteractiveUtils` and inspect `Base.specializations(@which f(x))`
   after ordinary calls in a fresh process. Do this before benchmarks,
   `@code_warntype` or `@code_typed`, which can prompt more specialization.
-  Try `f(g::G, x) where {G}` when repeated dispatch matters. Use
-  [`Val`](references/specialization.md#keep-varying-values-out-of-types) for values
+  Try `f(g::G, x) where {G}` when repeated dispatch matters. For
+  [variable arguments](references/specialization.md#keep-mixed-arguments-when-specializing-on-length),
+  test empty and mixed calls before specializing on length.
+  Use [`Val`](references/specialization.md#keep-varying-values-out-of-types) for values
   already known to inference when the compilation cost is justified.
 - With `using InteractiveUtils`, inspect `@code_warntype` on real arguments.
   Trace a poorly inferred value to an expensive use. Small unions can be

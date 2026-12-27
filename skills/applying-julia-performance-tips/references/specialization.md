@@ -265,6 +265,50 @@ display(@benchmark typed_column_totals($(ops[1]), $x))
   If the caller always uses the same operation, consider storing it in a
   field that preserves its concrete type.
 
+## Keep mixed arguments when specializing on length
+
+If a caller splats a collection into a method such as `positives`,
+compare a [length parameter](https://docs.julialang.org/en/v1/manual/methods/#Parametrically-constrained-Varargs-methods)
+with the original method. Preserve the range of accepted calls.
+
+```julia
+using BenchmarkTools, InteractiveUtils, Test
+
+positives(xs::Real...) = count(>(0), xs)
+by_length(xs::Vararg{Real,N}) where {N} = count(>(0), xs)
+same_type(xs::Vararg{T,N}) where {T<:Real,N} = count(>(0), xs)
+
+mixed = (1, -2.0, 3)
+@test_throws MethodError same_type(mixed...)
+for args in ((), (1,), (1, -2), (1, -2, 3), mixed, (1, -2.0, 3, 4))
+    @test positives(args...) === by_length(args...) === count(>(0), args)
+end
+display(collect(Base.specializations(@which positives(mixed...))))
+display(collect(Base.specializations(@which by_length(mixed...))))
+
+values = Real[mixed...]
+@test count(>(0), values) == positives(values...) == by_length(values...)
+display(@benchmark positives($mixed...))
+display(@benchmark by_length($mixed...))
+display(@benchmark positives($values...))
+display(@benchmark by_length($values...))
+display(@benchmark count(>(0), $values))
+```
+
+- `Real` allows each argument to have its own real type. Binding a
+  shared `T` in `same_type` rejects the mixed call. To accept arbitrary
+  types as in `f(xs...)`, try `xs::Vararg{Any,N}` with `where {N}`.
+- Look for `Vararg` in the first set of method instances. The second
+  can include a separate instance for each length and combination of
+  types. Time the first batch of lengths the caller actually uses in
+  a fresh process per variant. Instance counts alone cannot predict
+  compilation time.
+- Compare the two tuple calls first. The tuple type already describes
+  the number and types of its elements. The next two calls splat a
+  `Vector{Real}` whose length and concrete element types can vary at
+  runtime. The final trial counts directly on the vector. Repeat with
+  the caller's actual container, especially for long or varying inputs.
+
 ## Keep varying values out of types
 
 A type parameter can already carry a value such as the rank `N` of
