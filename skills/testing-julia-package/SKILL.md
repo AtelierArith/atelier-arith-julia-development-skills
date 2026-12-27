@@ -328,6 +328,11 @@ For a focused local check, run a self-contained file directly.
 julia --project=test test/cases/greet.jl
 ```
 
+ParallelTestRunner runs each file in a separate module. A direct run in
+`Main` can hide an implicit dependency on a name in `Main`. For a
+Documenter error about `CurrentModule`, check the page metadata with
+[[documenting-julia-package]].
+
 Exercise the workers, then check the standard full-suite invocation. Compare
 the results with the original suite. If tests depend on execution order,
 shared files, ports or mutable global state, isolate those resources before
