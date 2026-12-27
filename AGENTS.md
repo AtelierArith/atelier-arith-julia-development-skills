@@ -2,7 +2,7 @@
 
 ## Project Structure & Module Organization
 
-This repository contains skill documentation for Claude Code, Codex, and OpenCode covering Julia development workflows. Each skill lives in its own directory under `skills/` and uses a single `SKILL.md` file:
+This repository contains skill documentation for Claude Code, Codex, and OpenCode covering Julia development workflows. Each skill lives in its own directory under `skills/` with a required `SKILL.md`. Current skills also include `agents/openai.yaml` for Codex-facing display metadata:
 
 - `skills/finding-latest-julia-version/SKILL.md`
 - `skills/installing-julia/SKILL.md`
@@ -38,6 +38,19 @@ description: Use when ... # one-line trigger description shown to the agent
 
 The `description` field is critical — it is what the agent reads to decide whether to invoke the skill.
 
+## Codex UI Metadata
+
+Keep `agents/openai.yaml` aligned with the skill trigger and workflow:
+
+```yaml
+interface:
+  display_name: "Short distinct name"
+  short_description: "One-line task and outcome"
+  default_prompt: "Use $<skill-name> to perform a concrete task and verify it."
+```
+
+The default prompt must contain the exact `$<skill-name>` token. Give each skill a distinct display name and description so nearby workflows remain easy to select. Treat `SKILL.md` as the behavioral source of truth; the UI metadata should summarize it rather than introduce extra capabilities.
+
 ## Build, Test, and Development Commands
 
 There is no application build step in this repository. Use lightweight checks before submitting changes:
@@ -50,9 +63,10 @@ Lists tracked project files and helps confirm new skill paths.
 
 ```sh
 sed -n '1,120p' skills/<skill-name>/SKILL.md
+sed -n '1,80p' skills/<skill-name>/agents/openai.yaml
 ```
 
-Reviews front matter and opening instructions for a skill.
+Reviews front matter, opening instructions, and Codex UI metadata for a skill.
 
 ```sh
 git diff --check
@@ -97,15 +111,17 @@ julia --project -e 'using Pkg; Pkg.test()'
 
 When changing a skill about test execution, include both the standard `Pkg.test()` path and any faster local workflow caveats.
 
+Use Julia 1.13 as the default example baseline. If a skill claims compatibility with other releases, run the relevant example on the smallest justified version matrix and state the exact versions in the pull request. Do not imply support for versions that were not exercised.
+
 ## Version Update Workflow
 
-When bumping the plugin version, update every plugin metadata file in the same change:
+When bumping the plugin version, update every plugin version field in the same change:
 
-- `.claude-plugin/plugin.json`
-- `.claude-plugin/marketplace.json`
-- `.codex-plugin/plugin.json`
+- `.claude-plugin/plugin.json`: `version`
+- `.claude-plugin/marketplace.json`: `metadata.version` and the `aa-jl` plugin entry's `version`
+- `.codex-plugin/plugin.json`: `version`
 
-Keep all version fields synchronized to the same semantic version, for example `0.1.1`. Verify the update with:
+Keep all four version fields synchronized to the same semantic version, for example `0.1.1`. Verify the update with:
 
 ```sh
 rg -n '"version"|"metadata"' .claude-plugin .codex-plugin
