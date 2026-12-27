@@ -17,6 +17,13 @@ For an optimization, compare against the original implementation.
   For slow imports in a script, run `using InteractiveUtils` before
   `@time_imports using MyPkg`. Substitute the actual package name.
   Check expensive dependencies and `__init__` before adding a workload.
+- If a Julia 1.13+ script appears to stall, use
+  [expression tracing](https://docs.julialang.org/en/v1/manual/performance-tips/#Tracing-expression-evaluation).
+  Replace `script.jl` with the entry point in
+  `julia --startup-file=no --project=. --trace-eval=loc script.jl`.
+  Each location marks the start of a top-level expression. Inspect the last
+  location and profile the call it makes. The trace gives no per-call timings.
+  Use `--trace-eval=full` only when the source can safely appear in logs.
 - If the expensive part is unknown, locate it with [[profiling-julia-performance]].
   Check the algorithm and the amount of work before tuning an inner loop.
   Resolve deprecation warnings on hot paths before taking final measurements.
