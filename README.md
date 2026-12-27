@@ -30,29 +30,43 @@ Plugin containing Julia development skills for **Claude Code**, **Codex**, and *
 
 In Codex, type `$` and search for `applying-julia-performance-tips`.
 The plugin and links into this checkout can show the `aa-jl:` prefix.
-Select the function or include its source. For a review, try asking
-“Where might this function allocate temporary arrays? Show how to check
-without editing the package.” For a change, specify the comparison.
+For a review, select a function or include its source and ask
+“Where might this function allocate temporary arrays? Show how to
+check without editing the package.”
 
-```text
-Reduce temporary arrays in this function.
-Keep the caller's input unchanged. Compare the original and revised code with
-the same 512 × 128 Float64 matrix, including the time to allocate the result.
+To try an optimization, paste the code and request below.
+
+```julia
+using Random
+
+function split_error(x, center)
+    residual = x .- center
+    return abs2.(residual)
+end
+
+x = rand(Xoshiro(42), 512, 128)
+center = 0.25
+errors = split_error(x, center)
 ```
 
-Include representative inputs and any requirements for accuracy, mutation
-or memory use. Choose an example for the problem you are investigating.
+> Reduce temporary allocations in `split_error(x, center)`. Keep `x`
+> unchanged and return a new matrix on each call. Verify the values and
+> compare median time, bytes and allocation counts on the same input.
+> Include the cost of allocating the result.
 
-- Check [what a benchmark measures](skills/applying-julia-performance-tips/references/trials.md) and
-  [which checkout and dependency versions it uses](skills/applying-julia-performance-tips/references/package-benchmarks.md).
-- Investigate [dispatch inside a loop](skills/applying-julia-performance-tips/references/specialization.md)
-  or [variables captured by a closure](skills/applying-julia-performance-tips/references/closures.md).
-- Compare [array storage, views and broadcast fusion](skills/applying-julia-performance-tips/references/array-benchmarks.md)
-  or [BLAS threads and backends](skills/applying-julia-performance-tips/references/linear-algebra.md).
-- Check [overflow, rounding, subnormals and `BigInt` allocations](skills/applying-julia-performance-tips/references/numbers.md)
-  before accepting a faster calculation.
-- Measure [text output, logging or calls to workers](skills/applying-julia-performance-tips/references/io.md)
-  from the caller's perspective.
+For your own workload, specify input sizes and types, accuracy requirements
+and which data can change. The [broadcast example](skills/applying-julia-performance-tips/references/array-benchmarks.md#measure-both-directions-of-broadcast-fusion)
+shows how to test the change above.
+
+### Examples by Julia manual topic
+
+| Julia manual | Example | Related exercise |
+| --- | --- | --- |
+| [Measurement and tools](https://docs.julialang.org/en/v1/manual/performance-tips/#General-advice) | [Measure timing and allocations](skills/applying-julia-performance-tips/references/trials.md) | [Benchmark a local checkout](skills/applying-julia-performance-tips/references/package-benchmarks.md) |
+| [Type inference](https://docs.julialang.org/en/v1/manual/performance-tips/#Type-inference) | [Inspect dispatch and specialization](skills/applying-julia-performance-tips/references/specialization.md) | [Check captured variables](skills/applying-julia-performance-tips/references/closures.md) |
+| [Memory and arrays](https://docs.julialang.org/en/v1/manual/performance-tips/#Memory-management-and-arrays) | [Compare views, preallocation and broadcast fusion](skills/applying-julia-performance-tips/references/array-benchmarks.md) | [Test BLAS threads and backends](skills/applying-julia-performance-tips/references/linear-algebra.md) |
+| [Loading and compilation](https://docs.julialang.org/en/v1/manual/performance-tips/#Execution-latency,-package-loading-and-package-precompiling-time) | [Separate loading and first-call time](skills/precompiling-julia-package/SKILL.md#separate-loading-compilation-and-execution) | [Precompile a representative workload](skills/precompiling-julia-package/SKILL.md#precompile-a-representative-call) |
+| [Numerical shortcuts and I/O](https://docs.julialang.org/en/v1/manual/performance-tips/#Miscellaneous) | [Check overflow, rounding, subnormals and `BigInt`](skills/applying-julia-performance-tips/references/numbers.md) | [Measure text output, logging and remote calls](skills/applying-julia-performance-tips/references/io.md) |
 
 ## Installation
 
