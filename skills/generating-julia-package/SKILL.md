@@ -131,10 +131,11 @@ julia --project=MyPkg -e 'using Pkg; Pkg.test()'
 The placeholder reports zero tests, so a green run is not evidence of
 coverage until assertions are added. A direct
 `julia --project=MyPkg/test MyPkg/test/runtests.jl` run cannot load the local
-package from that isolated project. Only if direct test-file execution is
-needed, follow [[testing-julia-package]] to add the root workspace entry,
-declare the local package in the test project and resolve the shared manifest.
-After migrating, check both direct and full test runs.
+package from that isolated project. Follow [[testing-julia-package]] to add
+the required root workspace entry, declare the local package in the test project
+and resolve the shared manifest. This enables direct test-file execution and
+keeps test dependencies in the repository's shared resolution. After migrating,
+check both direct and full test runs.
 
 ## Prepare for General registration
 
