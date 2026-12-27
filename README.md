@@ -40,6 +40,8 @@ the same 512 × 128 Float64 matrix, including the time to allocate the result.
 
 Include representative input sizes and any requirements for accuracy,
 mutation or memory use. If the bottleneck is unknown, start with profiling.
+The [array benchmarks](skills/applying-julia-performance-tips/references/array-benchmarks.md)
+show when to fuse operations, reuse storage or copy a slice.
 For a package change, [benchmark the local checkout](skills/applying-julia-performance-tips/references/package-benchmarks.md)
 and check the dependency versions used for both runs.
 
@@ -225,6 +227,7 @@ from `agents/openai.yaml`.
     │   ├── SKILL.md
     │   ├── agents/openai.yaml
     │   └── references/
+    │       ├── array-benchmarks.md
     │       └── package-benchmarks.md
     ├── auditing-julia-package-practices/
     │   ├── SKILL.md

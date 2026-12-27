@@ -37,6 +37,54 @@ For an optimization, compare against the original implementation.
   existing benchmark project when available. A fresh temporary environment
   can resolve different versions even when it tracks the same source tree.
 
+## Benchmark a change
+
+Use [BenchmarkTools.jl](https://juliaci.github.io/BenchmarkTools.jl/stable/manual/)
+in a benchmark environment. Keep it out of the package's runtime
+dependencies. For a standalone check, save this example as `bench.jl`
+and run it in a temporary environment.
+
+```sh
+julia --startup-file=no -e 'using Pkg; Pkg.activate(; temp=true); Pkg.add("BenchmarkTools"); include("bench.jl")'
+```
+
+Here `sum` consumes a temporary array. Try doing the transformation during
+the reduction. This example assumes a dense `Float64` array and a `Float64`
+center. Check empty inputs and allow for rounding if the order changes.
+
+```julia
+using BenchmarkTools, Random
+
+materialized(x, c) = sum(abs2.(x .- c))
+with_initial(x, c) = sum(v -> abs2(v - c), x; init=0.0)
+guarded(x, c) = isempty(x) ? 0.0 : sum(v -> abs2(v - c), x)
+
+samples = rand(Xoshiro(42), 65_536)
+center = 0.25
+for input in (samples, Float64[])
+    expected = materialized(input, center)
+    @assert with_initial(input, center) ≈ expected
+    @assert guarded(input, center) ≈ expected
+end
+
+display(@benchmark materialized($samples, $center))
+display(@benchmark with_initial($samples, $center))
+display(@benchmark guarded($samples, $center))
+```
+
+Compare median time, allocated bytes and allocation counts. An explicit
+initial value can change the reduction algorithm on nonempty arrays.
+Adapt the zero to the result type. Repeat with representative input sizes.
+Match the caller's [Julia options](https://docs.julialang.org/en/v1/manual/command-line-interface/).
+Forcing bounds checks can change which reduction runs faster.
+
+Interpolate external inputs with `$`. For a mutating benchmark, reset state
+per sample. With the vector above, `@benchmark sort!(v) setup=(v = copy($samples)) evals=1`
+times one sort per fresh copy. Use `@benchmark sort!(copy($samples))` if
+callers pay for the copy too. A local seeded generator makes inputs
+repeatable for the same Julia setup. Save the inputs
+if they must be [identical across versions](https://docs.julialang.org/en/v1/stdlib/Random/#Reproducibility).
+
 ## Improve [type inference](https://docs.julialang.org/en/v1/manual/performance-tips/#Type-inference)
 
 - Move hot top-level work into a function. Pass changing globals as arguments.
@@ -83,13 +131,6 @@ run_transform(t::Transform) = map(t.apply, t.data)
   a mutating operation such as `mul!` where supported. Preserve the allocating
   API for callers that need an independent result. Check input/output overlap
   and avoid sharing scratch space between concurrent calls.
-- **Reduction.** An undotted `sum` ends broadcast fusion. For a dense Float64
-  array and a Float64 scalar, `sum(abs2.(x .- center))` still builds a temporary.
-  Compare `sum(v -> abs2(v - center), x; init=0.0)` with
-  `isempty(x) ? 0.0 : sum(v -> abs2(v - center), x)`. Both preserve the
-  zero result for empty inputs. An explicit initial value can change the
-  reduction algorithm on nonempty arrays. Measure both time and allocations.
-  Adapt the zero to the result type and check rounding when the order changes.
 - **Slicing.** Use a [view](https://docs.julialang.org/en/v1/base/arrays/#Base.view)
   when sharing writes with the parent is appropriate. Keep the parent shape
   and index arrays unchanged while the view is in use. A retained view can
@@ -101,138 +142,12 @@ run_transform(t::Transform) = map(t.apply, t.data)
   against compilation cost and an extra dependency.
 - **Broadcasting.** Fuse elementwise work to remove intermediates. If a costly
   expression is constant along an expanded axis, try computing it once.
-  Inspect `Base.Broadcast.combine_axes(x, logw)` in the example below to
-  see which axes the calculation spans.
   Preserve evaluation counts for random draws and other side effects.
 
-### Measure both directions of broadcast fusion
-
-Run this example in a benchmark environment with
-[BenchmarkTools.jl](https://juliaci.github.io/BenchmarkTools.jl/stable/manual/).
-Keep benchmarking tools out of the package's runtime dependencies.
-For a standalone check, save the code as `bench.jl` and run it in a temporary
-environment.
-
-```sh
-julia --startup-file=no -e 'using Pkg; Pkg.activate(; temp=true); Pkg.add("BenchmarkTools"); include("bench.jl")'
-```
-
-```julia
-using BenchmarkTools
-
-function split_error(x, center)
-    residual = x .- center
-    return abs2.(residual)
-end
-fused_error(x, center) = abs2.(x .- center)
-
-x = rand(512, 128)
-center = 0.25
-@assert isequal(split_error(x, center), fused_error(x, center))
-display(@benchmark split_error($x, $center))
-display(@benchmark fused_error($x, $center))
-
-weighted(x, logw) = x .* exp.(logw)
-function cached_weights(x, logw)
-    w = exp.(logw)
-    return x .* w
-end
-
-logw = rand(size(x, 1))
-@assert isequal(weighted(x, logw), cached_weights(x, logw))
-display(@benchmark weighted($x, $logw))
-display(@benchmark cached_weights($x, $logw))
-```
-
-The first pair tests removing a matrix temporary. In the second pair the
-fused expression can repeat `exp` for every column. Caching trades a vector
-allocation for fewer calls. Repeat with a single column to see how reuse
-affects the decision.
-
-Interpolate external inputs with `$`. For a mutating benchmark, reset state
-per sample, e.g. `@benchmark sort!(v) setup=(v = copy($input)) evals=1` for
-a vector `input`. Include setup in the timed expression if callers pay for it.
-
-### Separate dynamic setup from buffer reuse
-
-Append this experiment to `bench.jl` to test a function barrier. The example
-uses dense `Float64` arrays and a `Float64` center. The dictionary simulates a
-configuration boundary where the compiler cannot infer the stored types.
-
-```julia
-using InteractiveUtils
-
-function errors_from_config(config)
-    x, center = config[:x], config[:center]
-    out = similar(x)
-    for i in eachindex(out, x)
-        out[i] = abs2(x[i] - center)
-    end
-    return out
-end
-
-function squared_errors!(out, x, center)
-    axes(out) == axes(x) || throw(DimensionMismatch("expected matching axes"))
-    for i in eachindex(out, x)
-        out[i] = abs2(x[i] - center)
-    end
-    return out
-end
-squared_errors(x, center) = squared_errors!(similar(x), x, center)
-errors_via_kernel(config) = squared_errors(config[:x], config[:center])
-
-config = Dict{Symbol,Any}(:x => x, :center => center)
-out = similar(x)
-expected = fused_error(x, center)
-@assert isequal(errors_from_config(config), expected)
-@assert isequal(errors_via_kernel(config), expected)
-@assert squared_errors!(out, x, center) === out
-@assert isequal(out, expected)
-@code_warntype errors_from_config(config)
-@code_warntype squared_errors!(out, x, center)
-display(@benchmark errors_from_config($config))
-display(@benchmark errors_via_kernel($config))
-display(@benchmark squared_errors($x, $center))
-display(@benchmark squared_errors!($out, $x, $center))
-```
-
-Compare `errors_from_config` with `errors_via_kernel`. Both read the same
-configuration and allocate a result. Inspect the inferred element type and
-arithmetic in the loop. The call at the boundary can still use dynamic
-dispatch while the kernel specializes on its arguments. If the configuration
-has a fixed schema, also consider storing the fields in a concrete type.
-
-Compare `squared_errors` with `squared_errors!` to isolate result allocation.
-The caller must supply a correctly typed, writable buffer disjoint from the
-input. Every element is overwritten, so this benchmark can reuse `out`
-without resetting its contents. Keep the allocating method for callers
-that retain earlier results.
-
-### Compare a view with a copy
-
-For repeated reads of scattered elements, test whether
-[copying once](https://docs.julialang.org/en/v1/manual/performance-tips/#Copying-data-is-not-always-bad)
-improves locality enough to pay for the allocation. This optional experiment
-for `bench.jl` scans the same selection once per threshold.
-
-```julia
-using BenchmarkTools, Random
-
-counts(data, cuts) = map(c -> count(>(c), data), cuts)
-rng = Xoshiro(42)
-data = rand(rng, 262_144)
-idx = randperm(rng, length(data))[1:65_536]
-for cuts in ([0.5], collect(0.05:0.05:0.95))
-    @assert counts(view(data, idx), cuts) == counts(data[idx], cuts)
-    display(@benchmark counts(view($data, $idx), $cuts))
-    display(@benchmark counts($data[$idx], $cuts))
-end
-```
-
-Compare the median time and memory for one scan and for 19 scans.
-`$data[$idx]` times the copy. Interpolating the whole slice as
-`$(data[idx])` would copy it before timing starts. Repeat with the caller's
-index pattern and check whether an independent snapshot is required.
+Use the [array experiments](references/array-benchmarks.md) to compare
+fusion with caching, isolate the effects of a function barrier and
+a reusable output buffer, check overlapping views or measure when
+copying a slice pays off.
 
 ## Preserve updates to a captured variable
 
@@ -242,11 +157,11 @@ A `let cutoff = cutoff` block creates a new binding. Use it only if the
 closure should ignore later reassignments in the outer scope.
 
 Here the predicate must see each update. Both versions accept only
-`Float64` cutoffs. Append this example to `bench.jl` to compare the same
-scan with and without a type declaration on the shared variable.
+`Float64` cutoffs. Run this example with BenchmarkTools to compare
+the same scan with and without a type declaration on the shared variable.
 
 ```julia
-using BenchmarkTools, InteractiveUtils
+using BenchmarkTools, InteractiveUtils, Random
 
 function make_filter(start::Float64)
     cutoff = start
@@ -262,7 +177,7 @@ function make_typed_filter(start::Float64)
     return above, update!
 end
 
-values_to_check = rand(4096)
+values_to_check = rand(Xoshiro(42), 4096)
 for create in (make_filter, make_typed_filter)
     above, update! = create(0.25)
     @assert above(0.5)
@@ -285,8 +200,9 @@ converts values on assignment, so check which types the original setter accepts.
 
 - **[Loop annotations](https://docs.julialang.org/en/v1/manual/performance-tips/#man-performance-annotations).**
   Prove every index valid before using `@inbounds`. Check matching axes,
-  offsets and empty inputs with `julia --check-bounds=yes`. Use `@simd` only when
-  iteration reordering is safe, including for overlapping views and reductions.
+  offsets and empty inputs with `julia --check-bounds=yes`. Restore the
+  caller's settings before timing. Use `@simd` only when iteration reordering
+  is safe, including for overlapping views and reductions.
 - **Floating point.** Check numerical requirements before using `@fastmath`
   or flushing subnormals to zero. Keep checks for nonfinite values outside
   `@fastmath`. Compare with an implementation that omits the macro.
