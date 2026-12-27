@@ -206,9 +206,10 @@ caller, check compatibility and rerun the normal suite after the fix.
 When changing indexing or `@inbounds`, rerun the relevant cases with
 [bounds checks](https://docs.julialang.org/en/v1/devdocs/boundscheck/) forced on.
 On Julia 1.13, [`Pkg.test()`](https://pkgdocs.julialang.org/v1/api/#Pkg.test)
-inherits the parent process's bounds setting. The
-[Pkg version in Julia 1.12.0](https://github.com/JuliaLang/Pkg.jl/blob/v1.12.0/src/Operations.jl#L2046)
-passed `--check-bounds=yes` by default. Make the setting explicit
+inherits the parent process's bounds setting. On
+[Julia 1.12.0](https://github.com/JuliaLang/Pkg.jl/blob/v1.12.0/src/Operations.jl#L2046)
+and [1.12.7](https://github.com/JuliaLang/Pkg.jl/blob/3bcba13c1f6aab5253ca8db06f76cd305a453a4e/src/Operations.jl#L2248),
+Pkg passes `--check-bounds=yes` by default. Make the setting explicit
 when comparing a direct workspace run with the package suite.
 
 ```sh
@@ -247,19 +248,20 @@ julia --startup-file=no --project=test -e '
 ```
 
 Expect the checkout's `src/MyPkg.jl`, version and runtime dependencies.
-On Julia 1.12.0 two changes can leave the shared manifest inconsistent.
+Check the exact Julia release and which project changed.
 
-- After adding a root dependency, its name can be missing from
-  `pkg.dependencies`. Run [`Pkg.resolve()`](https://pkgdocs.julialang.org/v1/api/#Pkg.resolve)
-  from the root. Installing the existing manifest with `Pkg.instantiate()`
-  can preserve the stale entry.
-- After adding a test dependency, `Base.find_package` can return `nothing`.
-  Check the package entry in the shared manifest. For the layout above,
-  its path should be `"."` relative to the root manifest. The `".."` in
-  `test/Project.toml` is relative to `test/`. If the manifest has the wrong
-  path and version, a fresh resolution can fail. In a clean copy, start
-  from the last working manifest, keep the new test declaration and
-  resolve from the root.
+- **Missing runtime dependency.** On Julia 1.12.0 and 1.12.7,
+  `Pkg.add` at the root can leave the new name out of `pkg.dependencies`
+  even when the root import succeeds. `Pkg.instantiate()` can preserve
+  the stale entry. Run [`Pkg.resolve()`](https://pkgdocs.julialang.org/v1/api/#Pkg.resolve)
+  from the root and repeat the query.
+- **Cannot locate the checkout.** On Julia 1.12.0, `Base.find_package`
+  can return `nothing` after `Pkg.add` in the test project. Check the package
+  entry in the shared manifest. For the layout above, its path should
+  be `"."` relative to the root manifest. The `".."` in `test/Project.toml`
+  is relative to `test/`. If the manifest has the wrong path and version,
+  resolution can fail. In a clean copy, start from the last working
+  manifest, keep the new test declaration and resolve from the root.
 
 Review the manifest diff and rerun both test paths.
 
