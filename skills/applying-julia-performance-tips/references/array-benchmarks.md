@@ -37,6 +37,12 @@ logw = rand(rng, size(x, 1))
 @assert isequal(weighted(x, logw), cached_weights(x, logw))
 display(@benchmark weighted($x, $logw))
 display(@benchmark cached_weights($x, $logw))
+
+weights = [1.0, 3.0]
+total = sum(weights)
+shares = similar(weights)
+@. shares = weights / total
+@assert shares == weights ./ sum(weights) == [0.25, 0.75]
 ```
 
 The first pair tests removing a matrix temporary. In the second pair the
@@ -44,6 +50,16 @@ fused expression can repeat `exp` for every column. Inspect
 `Base.Broadcast.combine_axes(x, logw)` to see which axes it spans.
 Caching trades a vector allocation for fewer calls. Repeat with a single
 column to see how reuse affects the decision.
+
+Before using [`@.`](https://docs.julialang.org/en/v1/base/arrays/#Base.Broadcast.@__dot__),
+identify calls that should run once. In the last example,
+`@. shares = weights / sum(weights)` would use `sum.(weights)` and
+write `[1.0, 1.0]`. Inspect the expansion with
+`@macroexpand @. shares = weights / sum(weights)`.
+Compute the total first or use `shares .= weights ./ sum(weights)`.
+Both update the existing buffer. Check that its element type can hold
+the result. For a [random shift](https://docs.julialang.org/en/v1/manual/functions/#man-vectorized),
+`x .+ randn()` shares one draw while `x .+ randn.()` draws once per element.
 
 ## Separate dynamic setup from buffer reuse
 
