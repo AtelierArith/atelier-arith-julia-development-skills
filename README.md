@@ -44,7 +44,7 @@ The [array benchmarks](skills/applying-julia-performance-tips/references/array-b
 show when to fuse operations, reuse storage or copy a slice.
 For large matrix products, [compare BLAS threads and backends](skills/applying-julia-performance-tips/references/linear-algebra.md).
 Use the [numerical examples](skills/applying-julia-performance-tips/references/numbers.md)
-to check rounding error, subnormal values or `BigInt` allocations.
+to check integer overflow, rounding error, subnormal values or `BigInt` allocations.
 For a package change, [benchmark the local checkout](skills/applying-julia-performance-tips/references/package-benchmarks.md)
 and check the dependency versions used for both runs.
 

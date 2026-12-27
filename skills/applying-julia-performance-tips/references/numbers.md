@@ -29,6 +29,47 @@ Check axes before broadcasting a comparison because singleton dimensions
 can expand. Choose both tolerances from the caller's requirements, including
 an absolute tolerance near zero when appropriate.
 
+## Remove a tiny array without changing the sum
+
+In a hot loop, try removing a temporary such as `[a, b, c]`. Check
+the result type before replacing [`sum`](https://docs.julialang.org/en/v1/base/collections/#Base.sum)
+with scalar addition. For three `Int8` inputs, `sum` widens to `Int`.
+Plain addition can overflow before the result is stored.
+
+```julia
+using BenchmarkTools, Random
+
+array_total(a, b, c) = sum([a, b, c])
+tuple_total(a, b, c) = sum((a, b, c))
+wide_total(a::Int8, b::Int8, c::Int8) = Int(a) + b + c
+
+v = Int8(100)
+@assert array_total(v, v, v) === 300
+@assert Int(v + v + v) === 44
+
+rng = Xoshiro(42)
+x, y, z = (rand(rng, Int8, 4096) for _ in 1:3)
+expected = array_total.(x, y, z)
+@assert eltype(expected) === Int
+for f in (array_total, tuple_total, wide_total)
+    result = f.(x, y, z)
+    @assert eltype(result) === Int && result == expected
+    @show f
+    display(@benchmark $f.($x, $y, $z))
+end
+```
+
+The scalar version widens the first operand before adding. Every sum of
+three `Int8` values fits in `Int`. All three benchmarks include the result
+vector. Compare time as well as allocations. The compiler can eliminate
+the heap allocation for the small array and still do extra work.
+
+Check mixed inputs separately. For `a = Int32(16_777_217)`,
+`b = Int32(-16_777_216)` and `c = 0.0f0`, the array converts `a` to
+`Float32`, losing one unit. On Julia 1.13.5, `array_total(a, b, c)`
+returns `0.0f0` while `tuple_total(a, b, c)` adds the integers first
+and returns `1.0f0`.
+
 ## Check a reduction before enabling SIMD
 
 Julia can vectorize loops without annotations. Use

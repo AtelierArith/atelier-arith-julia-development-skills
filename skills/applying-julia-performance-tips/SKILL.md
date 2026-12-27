@@ -183,6 +183,8 @@ run_transform(t::Transform) = map(t.apply, t.data)
   and extreme values. For narrow integers, try
   [widening a scalar](references/package-benchmarks.md#avoid-converting-an-entire-input-array)
   before subtraction. Check the promoted type and the range of results.
+  When [removing a small array](references/numbers.md#remove-a-tiny-array-without-changing-the-sum)
+  from `sum([a, b, c])`, preserve any widening and element conversions.
   For allocation-heavy BigInt or BigFloat computations,
   investigate MutableArithmetics.jl when ownership permits reuse.
   The [BigInt example](references/numbers.md#reuse-a-private-bigint-accumulator) measures a private
