@@ -130,30 +130,31 @@ run_transform(t::Transform) = map(t.apply, t.data)
 
 ## Compare [array strategies](https://docs.julialang.org/en/v1/manual/performance-tips/#Memory-management-and-arrays)
 
-- **Repeated allocation.** Reuse correctly sized, typed outputs with `.=` or
-  a mutating operation such as `mul!` where supported. Preserve the allocating
-  API for callers that need an independent result. Check input/output overlap
-  and avoid sharing scratch space between concurrent calls.
+- **[Repeated allocation](references/array-benchmarks.md#separate-dynamic-setup-from-buffer-reuse).**
+  Measure function barriers and buffer reuse separately. Reuse correctly
+  sized, typed outputs with `.=` or a mutating operation such as `mul!`
+  where supported. Preserve the allocating API for callers that need an
+  independent result. Check input/output overlap and avoid sharing scratch
+  space between concurrent calls.
 - **Slicing.** Use a [view](https://docs.julialang.org/en/v1/base/arrays/#Base.view)
   when sharing writes with the parent is appropriate. Keep the parent shape
   and index arrays unchanged while the view is in use. A retained view can
   keep the entire parent alive. `@views` covers slices written directly in
   the annotated expression. Check for extra copies inside called functions.
-- **Traversal.** Use `eachindex` for elementwise loops. For dense Julia matrices
-  traverse the first index in the inner loop, using `axes(A, 1)`. Check strides
-  for views and transposes.
+  For repeated scans, [compare a view with one copy](references/array-benchmarks.md#compare-a-view-with-a-copy).
+- **[Traversal](references/array-benchmarks.md#match-loop-order-to-storage).**
+  Start with `eachindex` for elementwise loops. For a dense Julia matrix,
+  vary the first index in the inner loop using `axes(A, 1)`. Check strides
+  for views and transposes. A lazy transpose can reverse the best loop order.
 - **[Small fixed shapes](https://docs.julialang.org/en/v1/manual/performance-tips/#Consider-StaticArrays.jl-for-small-fixed-size-vector/matrix-operations).**
   Try StaticArrays.jl for a small operation whose shape is known in advance.
   Keep the batch size dynamic. Include conversions in the timed work and
-  measure compilation and import costs separately.
+  measure compilation and import costs separately. Try the
+  [3D cross product example](references/array-benchmarks.md#try-a-fixed-size-inner-operation).
 - **Broadcasting.** Fuse elementwise work to remove intermediates. If a costly
-  expression is constant along an expanded axis, try computing it once.
+  expression is constant along an expanded axis,
+  [compare fusion with caching](references/array-benchmarks.md#measure-both-directions-of-broadcast-fusion).
   Preserve evaluation counts for random draws and other side effects.
-
-Use the [array experiments](references/array-benchmarks.md) to compare
-fusion with caching, isolate the effects of a function barrier and
-a reusable output buffer, check overlapping views, measure when copying
-a slice pays off or compare three ways to compute 3D cross products.
 
 ## Check special cases before applying low-level changes
 

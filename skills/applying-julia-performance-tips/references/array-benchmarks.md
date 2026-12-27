@@ -1,10 +1,9 @@
 # Compare Julia array optimizations
 
-Choose the experiment that matches the measured cost. Each of the first
-three sections runs independently in a project with BenchmarkTools. Save
-the selected Julia code as `arrays.jl` and run
-`julia --startup-file=no --project=. arrays.jl` from that project. The last
-section includes a separate setup for StaticArrays.
+Choose one experiment that matches the measured cost. For the fixed-size
+example, use the separate setup for StaticArrays below. For any other
+section, save its Julia code as `arrays.jl` in a project with BenchmarkTools
+and run `julia --startup-file=no --project=. arrays.jl`.
 
 Use representative shapes and element types for the real comparison. Check
 values, axes, mutation and storage sharing before interpreting timings.
@@ -146,6 +145,67 @@ Compare the median time and memory for one scan and for 19 scans.
 `$data[$idx]` times the copy. Interpolating the whole slice as
 `$(data[idx])` would copy it before timing starts. Repeat with the caller's
 index pattern and check whether an independent snapshot is required.
+
+## Match loop order to storage
+
+Compare two loop orders and the generic `eachindex` traversal. Use a
+count so the order of floating-point additions cannot change the answer.
+In a comma-separated loop the last index varies fastest.
+
+```julia
+using BenchmarkTools, LinearAlgebra, Random
+
+function by_column(A)
+    n = 0
+    for j in axes(A, 2), i in axes(A, 1)
+        n += A[i, j] > 0
+    end
+    return n
+end
+
+function by_row(A)
+    n = 0
+    for i in axes(A, 1), j in axes(A, 2)
+        n += A[i, j] > 0
+    end
+    return n
+end
+
+function by_index(A)
+    n = 0
+    for i in eachindex(A)
+        n += A[i] > 0
+    end
+    return n
+end
+
+X = randn(Xoshiro(42), 1024, 1024)
+for A in (X, transpose(X), view(X, 1:2:size(X, 1), :))
+    @show size(A) strides(A) typeof(eachindex(A))
+    expected = count(>(0), A)
+    for f in (by_column, by_row, by_index)
+        @assert f(A) == expected
+        @show f
+        display(@benchmark $f($A))
+    end
+end
+```
+
+For these arrays, [`strides`](https://docs.julialang.org/en/v1/base/arrays/#Base.strides)
+gives the distance in elements for a step along each axis. The dense
+matrix has unit stride along its first axis. A lazy transpose exchanges
+the strides without moving data. The view skips every other row.
+
+If a caller needs transposed data, compare changing the loop order with
+materializing `permutedims(X)`. Time the copy once plus the same number
+of scans as the lazy transpose. Try both a single pass and repeated
+passes with different thresholds.
+
+Start with [`eachindex`](https://docs.julialang.org/en/v1/base/arrays/#Base.eachindex)
+for generic code. It chooses an indexing style and does not guarantee
+unit-stride access. Some arrays have no fixed strides. Check the actual
+shapes and layouts of all inputs and outputs before specializing a loop.
+Reordering must preserve the result and any dependencies between iterations.
 
 ## Try a fixed-size inner operation
 
