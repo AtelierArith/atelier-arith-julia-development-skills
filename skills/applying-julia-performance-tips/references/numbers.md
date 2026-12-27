@@ -32,13 +32,32 @@ z = [0.0, 1.0]
 original = (x .+ y) .+ z
 reordered = x .+ (y .+ z)
 @assert original[2] == 1.0 && reordered[2] == 0.0
+@assert axes(original) == axes(reordered)
 @assert isapprox(original, reordered; rtol=1e-8, atol=0.0)
 @assert !all(isapprox.(original, reordered; rtol=1e-8, atol=0.0))
+
+reference = [0.0, 1.0]
+candidate = [1e-13, 1.0 + 1e-9]
+@assert axes(candidate) == axes(reference)
+@assert isapprox.(candidate, reference) == [false, true]
+@assert isapprox.(candidate, reference; atol=1e-12) == [true, false]
+@assert all(isapprox.(candidate, reference; atol=1e-12, rtol=1e-8))
+
+@assert !isapprox(1.0001, 1.0)
+@assert isapprox(1.0001, 1.0f0)
 ```
 
 Check axes before broadcasting a comparison because singleton dimensions
-can expand. Choose both tolerances from the caller's requirements, including
-an absolute tolerance near zero when appropriate.
+can expand. Choose tolerances from the caller's requirements.
+
+- The default comparison rejects `1e-13` against zero. Setting `atol=1e-12`
+  accepts the first pair. A positive `atol` sets the default `rtol` to
+  zero, so the second pair now fails. Specify both when the caller
+  allows absolute error near zero and relative error at larger scales.
+- Check the result type too. With default tolerances for floating-point
+  numbers, the less precise type can determine the relative tolerance.
+  Changing one argument from `Float64` to `Float32` makes the last
+  comparison pass with the same numerical values.
 
 ## Check arithmetic shortcuts at the limits
 
