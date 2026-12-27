@@ -1,7 +1,7 @@
 {
   "name": "aa-jl",
-  "description": "Julia development workflow skills for Claude Code",
-  "version": "0.7.0",
+  "description": "Develop, test and document Julia packages, profile code and apply Julia Performance Tips.",
+  "version": "0.7.1",
   "author": {
     "name": "SatoshiTerasaki",
     "email": "atelierarith@gmail.com"
