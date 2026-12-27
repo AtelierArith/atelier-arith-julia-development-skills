@@ -135,7 +135,7 @@ with [[fixing-julia-exports]] before changing the existing public API.
 ## Format and verify the change
 
 Follow the repository's formatter version and configuration. For
-[JuliaFormatter.jl](https://domluna.github.io/JuliaFormatter.jl/stable/api/)
+[JuliaFormatter.jl](https://juliaeditorsupport.github.io/JuliaFormatter.jl/stable/api/)
 2.15, run this check from the package root in a tooling environment
 containing the formatter. Adjust the list to the files in scope.
 

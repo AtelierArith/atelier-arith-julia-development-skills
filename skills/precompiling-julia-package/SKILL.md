@@ -135,7 +135,7 @@ Remove speculative additions.
 ### If another import causes recompilation
 
 Reproduce the actual package load order. Compare traces with and without
-the extra import. Use [SnoopCompile.jl](https://timholy.github.io/SnoopCompile.jl/stable/)
+the extra import. Use [SnoopCompile.jl](https://juliadebug.github.io/SnoopCompile.jl/stable/)
 to investigate invalidations or inference when timings cannot explain
 the difference. Check the installed version's API.
 
