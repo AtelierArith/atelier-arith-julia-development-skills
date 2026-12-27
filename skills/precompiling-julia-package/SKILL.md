@@ -31,9 +31,10 @@ before timing loads with an up-to-date cache.
 julia --startup-file=no --project=. -e 'using Pkg; Pkg.precompile()'
 ```
 
-Measure in fresh processes. Each run reports elapsed seconds for `using`
-(TTFL), the first execution (TTFX) and one repeated call. Adjust the inputs
-and assertion together. Restore input state between calls for mutating APIs.
+Measure in fresh processes. Keep these timers at the top level. Each run
+reports elapsed seconds for `using` (TTFL), the first execution (TTFX) and
+one repeated call. Adjust the inputs and assertion together. Restore input
+state between calls for mutating APIs.
 
 ```sh
 for run in 1 2 3; do
@@ -43,7 +44,8 @@ for run in 1 2 3; do
       first_time = @elapsed result = MyPkg.energy(x)
       warm_time = @elapsed again = MyPkg.energy(x)
       @assert result == again == 14.0
-      @show load_time first_time warm_time
+      through_first = load_time + first_time
+      @show load_time first_time through_first warm_time
   '
 done
 ```
@@ -73,6 +75,33 @@ The [Julia latency guide](https://docs.julialang.org/en/v1/manual/performance-ti
 explains import timings and tracing. Use the relevant signatures and
 compilation times to select a small workload. Measure the user's normal
 startup and import order as well if they affect the result.
+
+### Check for compilation outside the timer
+
+If a trace shows compilation but the first call looks cheap, check
+where the timer starts. A helper containing `@timed MyPkg.energy(x)`
+can compile the call before starting its timer. In a fresh process,
+[delay evaluation](https://docs.julialang.org/en/v1/manual/performance-tips/#Reducing-time-to-first-plot-etc.)
+with `@eval`. This example uses the
+[`compile_time` field](https://docs.julialang.org/en/v1/base/base/#Base.@timed)
+available on Julia 1.11+.
+
+```sh
+julia --startup-file=no --project=. -e '
+    using MyPkg
+    x = [1.0, -2.0, 3.0]
+    initial = @timed @eval MyPkg.energy(x)
+    repeated = @timed @eval MyPkg.energy(x)
+    @assert initial.value == repeated.value == 14.0
+    @show initial.time initial.compile_time repeated.time repeated.compile_time
+'
+```
+
+Here `@eval` looks up `x` in the current module. Moving this probe
+inside a function with its own `x` can silently time a different input.
+Compare the same probe before and after adding a workload. Evaluation
+itself costs time. For steady-state speed, benchmark the original call
+without `@eval`.
 
 ### Investigate time spent building the cache
 
@@ -155,6 +184,12 @@ Repeat the same fresh-process measurements and trace. Verify that the
 package loads, the intended calls return the expected values and the
 relevant compilation cost fell. For a package change, follow
 [[testing-julia-package]] and run `julia --project -e 'using Pkg; Pkg.test()'`.
+
+For a caller that imports the package and immediately calls `energy`,
+compare `through_first` across runs. It adds the two times within each
+process, excluding startup and input preparation. A faster first call
+can come with a slower import. If the first load after precompilation
+stands out, report it separately.
 
 Report the Julia version, representative signature, run-to-run spread and
 before/after load, first-call and repeated-call timings. Include any material
