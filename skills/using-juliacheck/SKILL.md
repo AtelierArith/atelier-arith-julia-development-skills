@@ -23,10 +23,18 @@ julia --startup-file=no --project="$checker_project" -m JuliaCheck --version &&
 julia --startup-file=no --project="$checker_project" -m JuliaCheck --help
 ```
 
-Check the selected release's Julia compatibility and CLI flags. For CI,
-use a dedicated tooling project with a reviewed resolution, instantiate it
-and set `checker_project` to its path. Keep the project's existing version
-pin unless an upgrade is needed.
+Treat the installed version's `--help` output as the source of truth for
+CLI flags. Do not copy options from the default branch's documentation unless
+the installed release lists them. For example, the registered
+[JuliaCheck 0.64.0](https://github.com/tiobe/JuliaCheck.jl/tree/v0.64.0)
+does not accept `--diff`; passing that development-only flag exits before
+checking any files. Check the selected release's Julia compatibility as well.
+
+For CI, use a dedicated tooling project with a reviewed resolution, instantiate
+it and set `checker_project` to its path. Keep the project's existing version
+pin unless an upgrade is needed. If a policy checks only changed files or lines,
+verify that the pinned release supports the mechanism and state which scope was
+actually checked.
 
 ## Select inputs and rules
 
