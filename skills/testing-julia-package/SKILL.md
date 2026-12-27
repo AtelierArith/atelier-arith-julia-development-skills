@@ -175,7 +175,7 @@ environment. Check that `pathof(MyPkg)` points to the checkout. Use
 julia --project=test test/runtests.jl
 ```
 
-Run the full package test workflow before merging and in CI:
+Run the full package test workflow before merging and in CI.
 
 ```sh
 julia --project -e 'using Pkg; Pkg.test()'
@@ -234,6 +234,25 @@ If tests cannot load `MyPkg` or report that it lacks a dependency, first
 check which code imports it. Declare ordinary dependencies used in `src/`
 in the package's own `[deps]`. Declare direct test imports in
 `test/Project.toml`, even when the package also uses them.
+
+If only the direct run passes, retry it with a narrower search path.
+Run this from the package root in a POSIX shell.
+
+```sh
+JULIA_LOAD_PATH='@' julia --startup-file=no --project=test test/runtests.jl
+```
+
+This restricts [`LOAD_PATH`](https://docs.julialang.org/en/v1/base/constants/#Base.LOAD_PATH)
+to the active test project (`@`). With the default search path, `@v#.#`
+can supply a package from a shared environment and `@stdlib` can supply
+an undeclared standard library such as `Random`.
+`--startup-file=no` alone leaves both entries in place.
+
+Keep the prefix local to this command. A session-wide setting of
+`JULIA_LOAD_PATH='@'` can hide `Pkg` from later commands. A trailing `:` in
+[`JULIA_LOAD_PATH`](https://docs.julialang.org/en/v1/manual/environment-variables/#JULIA_LOAD_PATH)
+restores the default entries. After correcting a declaration, resolve
+from the root and repeat the direct check and `Pkg.test()`.
 
 If the declarations look right and the shared manifest exists, inspect
 the test environment without loading the failing package. This uses
