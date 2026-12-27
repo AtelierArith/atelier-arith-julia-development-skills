@@ -124,7 +124,8 @@ instrumentation and rerun:
 - `@assert cond "message"` to fail fast at the point where a wrong value first
   appears.
 - Run with `julia --check-bounds=yes` to force bounds checks in Julia code
-  that uses `@inbounds`.
+  that uses `@inbounds`. For a package, repeat both the direct test and
+  `Pkg.test()` with this flag as shown in [[testing-julia-package]].
 - For silent numeric corruption, check `isfinite(x)` / `isnan(x)` at loop
   boundaries.
 
