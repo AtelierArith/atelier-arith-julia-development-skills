@@ -37,9 +37,10 @@ Use small independent fixtures or a standalone Rust program to avoid comparing a
 ### Check the native interpretation of a matrix
 
 An import and export round trip can hide two inverse layout mistakes.
-For a wrapper supporting rectangular `ComplexF64` matrices and padded
-views, check what the Rust side reads at each logical coordinate. Use
-distinct nonreal entries so transposition and conjugation both show up.
+For a reader that accepts rectangular `ComplexF64` matrices and strided
+views, check what Rust reads at every logical coordinate. Use distinct
+nonreal entries to expose transposition and conjugation. Snapshot the
+parent to catch writes to the input or its padding.
 
 ```julia
 using Test
@@ -47,18 +48,20 @@ using Test
 function check_matrix_reader(read_entry)
     expected = ComplexF64[11+1im 12+2im 13+3im; 21+4im 22+5im 23+6im]
     sentinel = ComplexF64(-1, -1)
-    storage = fill(sentinel, 4, 3)
-    padded = view(storage, 2:3, :)
-    copyto!(padded, expected)
+    padded = view(fill(sentinel, 4, 3), 2:3, :)
+    stepped = view(fill(sentinel, 4, 3), 2:2:4, :)
     @test strides(padded) == (1, 4)
+    @test strides(stepped) == (2, 4)
 
-    for a in (copy(expected), padded)
+    for a in (similar(expected), padded, stepped)
+        copyto!(a, expected)
+        before = copy(parent(a))
         for j in axes(a, 2), i in axes(a, 1)
             @test read_entry(a, i, j) === expected[i, j]
         end
         @test a == expected
+        @test parent(a) == before
     end
-    @test all(storage[[1, 4], :] .== sentinel)
 end
 ```
 
@@ -71,11 +74,15 @@ confirm that the fixture fails.
 
 - Translate one-based indices to the native convention exactly once.
   Julia's [strides](https://docs.julialang.org/en/v1/base/arrays/#Base.strides)
-  count elements. Here adjacent columns begin four elements apart even
-  though the view has two rows. Verify the units expected by the Rust API.
-- For a dense-only interface, test the documented rejection or explicit
-  copy of a view. Include conversion costs when comparing implementations
-  with [[applying-julia-performance-tips]].
+  count elements. Both views have a column stride of four. The stepped view
+  selects rows two and four, so a reader assuming adjacent rows can pass
+  the padded case and still misread the second row. Verify both strides
+  and the units expected by Rust.
+- Match the cases to the interface. For example, if a reader requires a
+  first stride of one, test the stepped view separately for the documented
+  rejection or explicit copy. If the ABI uses unsigned strides, reject or
+  copy views with negative strides before the call. Include conversion costs
+  when comparing implementations with [[applying-julia-performance-tips]].
 - For the reverse direction, construct known values in Rust and compare
   the Julia result to an independent expected matrix.
 
