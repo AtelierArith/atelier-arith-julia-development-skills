@@ -1,9 +1,65 @@
 # Check specialization in the caller's workload
 
-Run either example in a fresh Julia process with BenchmarkTools in the
-active project. Inspect specializations created by ordinary calls before
-running compiler diagnostics or benchmarks. Julia can compile additional
-method instances for the diagnostic or the benchmark itself.
+Choose one example and save it as `inference.jl` in a project with
+BenchmarkTools. Run `julia --startup-file=no --project=. inference.jl`
+in a fresh process. Inspect specializations created by ordinary calls
+before running compiler diagnostics or benchmarks. Julia can compile
+additional method instances for the diagnostic or the benchmark itself.
+
+## Separate a field's type from its elements
+
+A concrete return type can hide a costly loop. Here every counter
+returns an `Int`. Read past the return type in `@code_warntype`. Check
+the inferred type of `v` and the comparison with zero. Change one
+storage choice at a time.
+
+```julia
+using BenchmarkTools, InteractiveUtils, Random
+
+struct Samples{A<:AbstractVector}
+    values::A
+end
+
+function count_positive(batch)
+    n = 0
+    for v in batch.values
+        if v > 0
+            n += 1
+        end
+    end
+    return n
+end
+
+count_repacked(batch) = count_positive(Samples(batch.values))
+
+x = randn(Xoshiro(42), 4096)
+hidden = Samples{AbstractVector{Float64}}(x)
+known = Samples(x)
+boxed = Samples(Vector{Real}(x))
+@assert known.values === hidden.values === x
+for batch in (hidden, known, boxed)
+    @show fieldtype(typeof(batch), :values) eltype(batch.values)
+    @assert count_positive(batch) === count_repacked(batch) === count(>(0), x)
+    @code_warntype count_positive(batch)
+    display(@benchmark count_positive($batch))
+    display(@benchmark count_repacked($batch))
+end
+```
+
+- In `hidden` the [field](https://docs.julialang.org/en/v1/manual/performance-tips/#Avoid-fields-with-abstract-type)
+  hides the actual vector type. Reconstructing the wrapper lets the
+  kernel dispatch on a concrete field type. It reuses the original vector.
+  Compare the cost of that boundary with preserving the type in `known`
+  from the start.
+- In `boxed` the field type `Vector{Real}` is concrete but its
+  [element type](https://docs.julialang.org/en/v1/manual/performance-tips/#man-performance-abstract-container)
+  is abstract. Rebuilding the wrapper leaves the elements unchanged.
+  Even with a zero allocation estimate for the warmed loop, dynamic
+  dispatch on each element can be expensive.
+
+The benchmark assumes the caller already has the input. If converting a
+container, time that conversion too. Check whether mixed types, precision
+or shared storage must be preserved before changing the representation.
 
 ## Pass a callable through a loop
 
