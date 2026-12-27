@@ -67,16 +67,18 @@ tests on the pull request. Report any checks that are still pending or skipped.
 
 ## Set up the test project
 
-Add `test` to the root package's workspace:
+Add `"test"` to the root `Project.toml` workspace list. Keep existing entries
+such as `"docs"` and `"benchmark"`. For a new workspace, use
 
 ```toml
 [workspace]
 projects = ["test"]
 ```
 
-If you are migrating from the older `[extras]`/`[targets]` style, remove those
-sections from the root `Project.toml` once `test/Project.toml` exists —
-`Pkg.test()` ignores `[targets]` when a `test/Project.toml` is present.
+When migrating from `[extras]` and `[targets]`, move the dependencies listed
+in the test target into the test project. Verify the new setup before removing
+the old test target and any extras used only by that target. Preserve other
+targets and their dependencies.
 
 Create `test/Project.toml` and declare the package, `Test`, and every other
 package that tests import. Workspace projects do not inherit the root
@@ -101,20 +103,18 @@ From the package root, resolve the test environment:
 julia --project=test -e 'using Pkg; Pkg.resolve()'
 ```
 
-Alternatively, add dependencies with Pkg while the test project is active:
+To add another test dependency later, run Pkg with `--project=test` as in
+the parallel runner example below.
 
-```sh
-julia --project=test -e 'using Pkg; Pkg.develop(path="."); Pkg.add("Test")'
-```
-
-Create `test/runtests.jl` and exercise the public API:
+Create `test/runtests.jl`. This example uses the skeleton from
+[[generating-julia-package]]. Replace the assertion for an existing package.
 
 ```julia
 using Test
 using MyPkg
 
 @testset "MyPkg" begin
-    @test my_function(2) == 4
+    @test MyPkg.greet() == "Hello"
 end
 ```
 
@@ -137,8 +137,9 @@ julia --project -e 'using Pkg; Pkg.test()'
 dependencies. It can resolve compatible versions for the test environment;
 to require the existing resolution, pass `allow_reresolve=false`.
 
-Commit `Manifest.toml` and `test/Manifest.toml` for reproducible CI, or add
-them to `.gitignore` if you prefer CI to resolve fresh each run.
+Follow the repository's manifest policy. The workspace shares the root
+`Manifest.toml` with the test project. A separate `test/Manifest.toml` is
+unnecessary for this layout.
 
 For a focused check, make test files independently runnable and invoke the
 relevant file with `--project=test`. If selecting individual testsets or source
