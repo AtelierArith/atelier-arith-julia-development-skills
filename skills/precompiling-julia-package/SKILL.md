@@ -156,12 +156,64 @@ Remove speculative additions.
 
 ### If another import causes recompilation
 
-Reproduce the actual package load order. Compare traces with and without
-the extra import. Use [SnoopCompile.jl](https://juliadebug.github.io/SnoopCompile.jl/stable/)
-to investigate invalidations or inference when timings cannot explain
-the difference. Check the installed version's API.
+Call the affected function before and after the extra import. Compare
+fresh-process traces with and without that import. Look for `# recompile`
+on the relevant signature in the output of
+`--trace-compile=stderr --trace-compile-timing`. A new method can invalidate
+code compiled under earlier dispatch assumptions. The cost of recompiling
+that code matters if the workload uses it again.
 
-Prefer fixing the method definition that triggers avoidable invalidation.
+Use [SnoopCompile's invalidation trees](https://juliadebug.github.io/SnoopCompile.jl/stable/tutorials/invalidations/)
+to identify the new method and the callers it affected. To see the effect
+in isolation, save this example as `invalidation.jl`.
+
+```julia
+using SnoopCompileCore: @snoop_invalidations
+
+struct Reading
+    value::Float64
+end
+
+score(x::Reading) = x.value
+first_score(xs) = score(first(xs))
+xs = Any[Reading(2.0)]
+@assert first_score(xs) == 2.0
+
+changes = @snoop_invalidations begin
+    score(::Missing) = NaN
+end
+@assert first_score(xs) == 2.0
+
+using SnoopCompile: invalidation_trees
+display(invalidation_trees(changes))
+```
+
+Run the script in a temporary tooling environment. Repeat in a new
+process with `xs = [Reading(2.0)]`.
+
+```sh
+julia --startup-file=no -e '
+    using Pkg
+    Pkg.activate(; temp=true)
+    Pkg.add(["SnoopCompileCore", "SnoopCompile"])
+    include("invalidation.jl")
+'
+```
+
+On Julia 1.13 with SnoopCompile 3.2, adding `score(::Missing)` can
+invalidate `first_score(::Vector{Any})`. A vector of `Reading` makes
+the element type known and can avoid this invalidation. Preserve support
+for heterogeneous data when the caller needs it.
+
+For a real package, use a tooling environment with the relevant packages.
+Warm the affected call, then record the actual import with
+`changes = @snoop_invalidations using AddOn`, replacing `AddOn` with
+the package under investigation. Load SnoopCompileCore before recording
+and SnoopCompile afterward. Compare the tree with the first-call trace
+and confirm that the affected code contributes to the delay.
+
+Look for imprecise types in the affected caller or overly broad methods in
+the new import. Preserve the public API and retest the same load order.
 Consider `@recompile_invalidations` around the responsible imports in a
 startup package with a known package set only after confirming invalidations.
 Measure with that same set and order before keeping the change.
