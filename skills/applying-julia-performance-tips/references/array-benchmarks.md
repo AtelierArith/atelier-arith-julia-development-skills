@@ -34,7 +34,13 @@ fused_error(x, center) = abs2.(x .- center)
 rng = Xoshiro(42)
 x = rand(rng, 512, 128)
 center = 0.25
-@assert isequal(split_error(x, center), fused_error(x, center))
+let saved = copy(x), expected = split_error(x, center)
+    a = fused_error(x, center)
+    @assert isequal(a, expected) && isequal(x, saved)
+    b = fused_error(x, center)
+    fill!(a, -1.0)
+    @assert isequal(b, expected) && isequal(x, saved)
+end
 display(@benchmark split_error($x, $center))
 display(@benchmark fused_error($x, $center))
 
@@ -56,8 +62,12 @@ shares = similar(weights)
 @assert shares == weights ./ sum(weights) == [0.25, 0.75]
 ```
 
-The first pair tests removing a matrix temporary. In the second pair the
-fused expression can repeat `exp` for every column. Inspect
+`fused_error` removes a temporary. Each call still needs to return an
+independent matrix. Two calls that [reshape the same scratch vector](https://docs.julialang.org/en/v1/base/arrays/#Base.reshape)
+can pass a value check. On these disposable inputs, squared errors are
+nonnegative. Fill `a` with `-1.0` and check that `b` and `x` stay unchanged.
+
+In the second pair, fusion can repeat `exp` for every column. Inspect
 `Base.Broadcast.combine_axes(x, logw)` to see which axes it spans.
 Caching trades a vector allocation for fewer calls. Repeat with a single
 column to see how reuse affects the decision.
