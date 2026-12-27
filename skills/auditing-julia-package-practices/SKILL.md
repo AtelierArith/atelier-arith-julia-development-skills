@@ -72,6 +72,10 @@ skill for details and report each underlying issue once.
 - For Julia 1.13 development, look for a `[workspace]` that includes applicable
   `test`, `docs`, or `benchmark` projects. Each project must declare the
   packages it imports. Workspace projects do not inherit root dependencies.
+- For package extensions, verify that the core works without the optional
+  package and that both import orders enable the documented behavior.
+  A test workspace may already include the trigger. Check the consumer
+  environment separately with [[developing-julia-package]].
 - Check dependency and Julia compatibility bounds, especially before
   registration or release.
 

@@ -51,6 +51,8 @@ done
 - **Slow load.** Inspect imports and initialization with `@time_imports`.
   Check expensive dependencies, work in `__init__` and recompilation. A
   workload for `energy` may have little effect on these costs.
+  For an optional dependency, see [[developing-julia-package]] for package
+  extensions. Measure both the core import and first use of the integration.
 - **Slow first call.** Check what Julia compiles while executing the actual
   call. Capture a separate trace because tracing affects timings. Loading
   alone misses methods first reached inside the call.

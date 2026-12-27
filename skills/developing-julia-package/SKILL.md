@@ -1,6 +1,6 @@
 ---
 name: developing-julia-package
-description: Use when implementing or editing an existing Julia package, organizing modules and includes, designing dispatch and public APIs, changing dependencies, writing docstrings, or formatting Julia source.
+description: Use when editing an existing Julia package, organizing modules and includes, designing dispatch and public APIs, managing required or weak dependencies and package extensions, writing docstrings, or formatting Julia source.
 ---
 
 # Develop a Julia package
@@ -124,6 +124,10 @@ with [[fixing-julia-exports]] before changing the existing public API.
   containers, examples and CI. A server started with `julia --project` may
   depend on a package the library never imports. Preserve that workflow or
   move the caller and its dependency to a dedicated environment together.
+- For an optional integration, see the [package extension example](references/package-extensions.md).
+  Declare the trigger in `[weakdeps]` and the extension in `[extensions]`.
+  Test the core without the trigger, then check both import orders and the
+  behavior that consumers use. Keep required dependencies in `[deps]`.
 - A top-level `ENV` lookup can capture the build machine's value during
   precompilation. Read configuration in `__init__` for process-specific
   setup or at use time if it can change. Test in a fresh process with a
