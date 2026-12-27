@@ -1,0 +1,85 @@
+# Benchmark a local Julia package
+
+Run commands from the package root. Prefer the existing benchmark project
+and its manifest. Installing only BenchmarkTools in a temporary environment
+can leave the package unavailable or load another copy from `LOAD_PATH`.
+
+## Define the measurement
+
+Use the same script and inputs for both revisions in fresh Julia processes.
+Check the source path before timing, especially with multiple checkouts.
+This example uses `center_signal` from [[developing-julia-package]]. Replace
+the package name, source path, call and expected result together.
+
+```julia
+using BenchmarkTools, MyPkg
+@assert samefile(pathof(MyPkg), "src/MyPkg.jl")
+signal = collect(1.0:4096.0)
+result = MyPkg.center_signal(signal)
+@assert result.values == collect(0.0:4095.0)
+@assert signal == collect(1.0:4096.0)
+display(@benchmark MyPkg.center_signal($signal))
+```
+
+This times the call and its result allocation. Input construction, loading
+and correctness checks stay outside the measurement. Record the Julia
+version, resolved dependencies, thread settings and revision for each run.
+
+## Run a one-off comparison
+
+Save the script as `bench.jl` at the package root. If that name is taken,
+choose a new name and adjust the include path below. Use
+[`Pkg.develop`](https://pkgdocs.julialang.org/v1/api/#Pkg.develop) to track
+the checkout in a temporary environment.
+
+```sh
+julia --startup-file=no -e '
+    using Pkg
+    Pkg.activate(; temp=true)
+    Pkg.develop(path=pwd())
+    Pkg.add("BenchmarkTools")
+    Pkg.status(; mode=Pkg.PKGMODE_MANIFEST)
+    include("bench.jl")
+'
+```
+
+The temporary environment resolves its own dependencies. It can select a
+different version from the one pinned in the package manifest while leaving
+that manifest untouched. In [offline mode](https://pkgdocs.julialang.org/v1/managing-packages/#Offline-Mode),
+Pkg chooses among already downloaded versions. Compare the reported versions
+before attributing a timing change to the source edit. Use the package
+workspace to share its manifest.
+
+## Keep benchmarks in a Julia 1.12+ workspace
+
+For a maintained suite, add `"benchmark"` to the `projects` list under
+[`[workspace]`](https://pkgdocs.julialang.org/v1/toml-files/#Workspaces)
+in the root `Project.toml`. Preserve existing members such as `"test"` and `"docs"`.
+Save the script in `benchmark/bench.jl`. Merge these entries into
+`benchmark/Project.toml` using the package name and UUID from the root.
+Declare any other packages imported directly by the benchmark there.
+
+```toml
+[deps]
+BenchmarkTools = "6e4b80f9-dd63-53aa-95a3-0cdb28fa8baf"
+MyPkg = "<UUID from the root Project.toml>"
+
+[sources]
+MyPkg = {path = ".."}
+
+[compat]
+BenchmarkTools = "1"
+```
+
+Resolve from the root after editing project files. Review the manifest diff
+for unexpected changes to runtime dependencies. Check the resolved versions
+and run the benchmark with its own project active.
+
+```sh
+julia --project -e 'using Pkg; Pkg.resolve()'
+julia --startup-file=no --project=benchmark -e 'using Pkg; Pkg.status(; mode=Pkg.PKGMODE_MANIFEST)'
+julia --startup-file=no --project=benchmark benchmark/bench.jl
+```
+
+Keep BenchmarkTools out of the package's runtime dependencies. Verify the
+package with [[testing-julia-package]] and `julia --project -e 'using Pkg; Pkg.test()'`.
