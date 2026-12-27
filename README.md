@@ -20,6 +20,25 @@ Plugin containing Julia development skills for **Claude Code**, **Codex**, and *
 - `testing-julia-package` — set up a workspace test project and run package tests
 - `using-juliacheck` — run JuliaCheck.jl rule-based static checks on Julia source files
 
+### Which Julia performance skill should I use?
+
+| Symptom | Start with | What to measure |
+| --- | --- | --- |
+| Loading a package or calling it for the first time is slow | [Julia package latency](skills/precompiling-julia-package/SKILL.md) | Import and first-call times in fresh processes |
+| Repeated calls are slow and the cause is unclear | [Julia runtime profiling](skills/profiling-julia-performance/SKILL.md) | CPU samples and allocation sites in a representative run |
+| A specific loop or array operation is expensive | [Julia Performance Tips](skills/applying-julia-performance-tips/SKILL.md) | Correctness, median time and allocations before and after a change |
+
+In Codex, select the function or include its source with a request like this one.
+
+```text
+Use $applying-julia-performance-tips to reduce temporary arrays in this function.
+Keep the caller's input unchanged. Compare the original and revised code with
+the same 512 × 128 Float64 matrix, including the time to allocate the result.
+```
+
+Include representative input sizes and any requirements for accuracy,
+mutation or memory use. If the bottleneck is unknown, start with profiling.
+
 ## Installation
 
 Each skill is a self-contained `<skill-name>/SKILL.md` folder, and that format
@@ -182,7 +201,7 @@ there, then commit the change.
 
 ## Repository Structure
 
-```
+```text
 .
 ├── .claude-plugin/
 │   ├── plugin.json       # Claude Code plugin manifest
@@ -194,7 +213,9 @@ there, then commit the change.
 ├── README.md
 └── skills/
     ├── applying-julia-performance-tips/
-    │   └── SKILL.md
+    │   ├── SKILL.md
+    │   └── agents/
+    │       └── openai.yaml
     ├── auditing-julia-package-practices/
     │   └── SKILL.md
     ├── creating-julia-app/
@@ -221,9 +242,13 @@ there, then commit the change.
     ├── installing-julia/
     │   └── SKILL.md
     ├── precompiling-julia-package/
-    │   └── SKILL.md
+    │   ├── SKILL.md
+    │   └── agents/
+    │       └── openai.yaml
     ├── profiling-julia-performance/
-    │   └── SKILL.md
+    │   ├── SKILL.md
+    │   └── agents/
+    │       └── openai.yaml
     ├── testing-julia-package/
     │   └── SKILL.md
     └── using-juliacheck/

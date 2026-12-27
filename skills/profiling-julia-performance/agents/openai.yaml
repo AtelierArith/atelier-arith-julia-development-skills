@@ -1,0 +1,4 @@
+interface:
+  display_name: "Julia runtime profiling"
+  short_description: "Find where a Julia workload spends time and allocates memory"
+  default_prompt: "Use $profiling-julia-performance to locate the most expensive calls and allocations in this Julia workload."

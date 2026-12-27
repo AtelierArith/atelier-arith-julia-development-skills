@@ -1,0 +1,4 @@
+interface:
+  display_name: "Julia Performance Tips"
+  short_description: "Optimize a known hot path and compare time and allocations"
+  default_prompt: "Use $applying-julia-performance-tips to optimize this Julia function, verify its behavior and compare timing and allocations before and after."

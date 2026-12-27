@@ -1,0 +1,4 @@
+interface:
+  display_name: "Julia package latency"
+  short_description: "Measure loading, first calls and precompilation costs"
+  default_prompt: "Use $precompiling-julia-package to measure package loading and first-call latency in fresh Julia processes and assess whether a precompile workload would help."
