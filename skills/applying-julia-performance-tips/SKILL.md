@@ -198,8 +198,9 @@ For benchmarks that import a local package, [load the checkout](references/packa
   that can run concurrently.
 - **Slicing.** Use a [view](https://docs.julialang.org/en/v1/base/arrays/#Base.view)
   when sharing writes with the parent is appropriate. Keep the parent shape
-  and index arrays unchanged while the view is in use. A retained view can
-  keep the entire parent alive. `@views` covers slices written directly in
+  and index arrays unchanged while the view is in use. If the caller
+  saves the slice, [check what it keeps alive](references/trials.md#check-what-a-small-result-keeps-alive).
+  A view can retain the entire parent. `@views` covers slices written directly in
   the annotated expression. Check for extra copies inside called functions.
   Before changing an indexed update, [test repeated indices](references/array-benchmarks.md#check-repeated-indices-before-using-views).
   For repeated scans, [compare a view with one copy](references/array-benchmarks.md#compare-a-view-with-a-copy).

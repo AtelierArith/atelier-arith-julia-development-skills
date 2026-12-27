@@ -9,6 +9,7 @@ package versions and measurement settings fixed for each comparison.
 | --- | --- |
 | A trial reports zero bytes despite occasional copies | [Separate branches and a full cycle](#find-allocations-that-a-trial-can-hide) |
 | A call looks too fast or includes a large copy | [Constant folding and setup costs](#check-what-the-call-includes) |
+| A cached slice seems cheap to allocate | [Memory reachable from the result](#check-what-a-small-result-keeps-alive) |
 | Each call mutates its input | [Setup and evaluations per sample](#reset-mutable-inputs-between-samples) |
 | A small speedup disappears on the next run | [Paired trials in alternating order](#compare-the-variation-between-runs) |
 
@@ -138,6 +139,43 @@ display(@benchmark loss($xs))
 - Use the full reduction over varying inputs to judge a change to
   `squared_error`. The compiler can optimize the loop as a whole.
   Multiplying a scalar timing by the vector length can misstate the cost.
+
+## Check what a small result keeps alive
+
+A cache stores 16 values from each large input. Check the bytes
+allocated during the call and the objects reachable from its result.
+
+```julia
+keep_view(x) = view(x, 1:16)
+keep_copy(x) = x[1:16]
+
+function measure_slice(f, data)
+    f(data)
+    trial = @timed f(data)
+    return (; allocated=trial.bytes, reachable=Base.summarysize(trial.value))
+end
+
+data = zeros(262_144)
+window = keep_view(data)
+snapshot = keep_copy(data)
+@assert window == snapshot
+@show measure_slice(keep_view, data) measure_slice(keep_copy, data)
+@show Base.summarysize(data) Base.summarysize((data, window))
+
+data[1] = 1.0
+@assert window[1] == 1.0 && snapshot[1] == 0.0
+```
+
+- `allocated` gives the bytes allocated on the heap during a warmed
+  call. The view can allocate zero bytes and still keep a 2 MiB input alive.
+- [`Base.summarysize`](https://docs.julialang.org/en/v1/base/base/#Base.summarysize)
+  estimates bytes reachable from the result. If the caller also keeps
+  `data`, measure `(data, window)` together to count the parent once.
+  Adding the two separate sizes would count it twice. These measurements
+  do not give peak memory or process size.
+- If only the slice must survive, a copy can let Julia reclaim the
+  parent. Check whether later writes should be visible. A shallow copy
+  of a vector of mutable objects still shares those objects.
 
 ## Reset mutable inputs between samples
 
