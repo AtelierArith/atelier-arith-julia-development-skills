@@ -1,199 +1,133 @@
 ---
 name: fixing-julia-exports
-description: Use when a Julia package exports too much — internal helpers exported only so `Pkg.test` can reach them, unused or stale exports, or namespace pollution and name collisions — or when you need to audit and trim a package's public API. Covers finding `export` statements, classifying public vs internal names, replacing `export` with explicit test imports or the `public` keyword, and verifying with tests and Aqua.jl.
+description: Use when auditing or trimming a Julia package's exports, resolving name collisions, distinguishing public and internal bindings, or letting tests access unexported helpers.
 ---
 
-# Fixing excessive exports in a Julia package
+# Reviewing Julia package exports
 
-`using MyPkg` brings every name in `export ...` into the caller's scope. When a
-package exports an internal helper just because its own tests need it, that
-helper becomes part of the de-facto public API: it shows up in `names(MyPkg)`,
-in the docs namespace, and in name-collision warnings for every user of the
-package.
+Match the scope of the request. For an audit, report candidates with
+evidence and compatibility impact. For a cleanup, keep existing callers
+working unless the requested change includes a breaking API change.
 
-The fix is almost always on the **test** side, not the source side: stop
-exporting the helper, and import it explicitly in the tests. This skill finds
-those exports and removes them safely.
+## Check the contract before cutting an export
 
-See [[developing-julia-package]] for the general style rule ("Avoid excessive
-`export`s"); this skill is the concrete audit-and-fix workflow.
+An [exported name](https://docs.julialang.org/en/v1/manual/modules/) is
+public and available to callers through `using MyPkg`. On Julia 1.11+,
+`public` alone records a supported name that callers can access through
+qualification or explicit import.
 
-## Step 1: Inventory what the package exports
+| Declaration in MyPkg | Public API | Available unqualified via `using MyPkg` |
+| --- | --- | --- |
+| `export greet` | Yes | Yes, subject to name conflicts |
+| `public greet` | Yes | No |
+| Neither | No explicit public declaration | No |
 
-On Julia 1.11 and later, `names(MyPkg)` lists public names marked with either
-`public` or `export`; it is not an export-only inventory. Use
-`Base.isexported` when you need to distinguish names imported by `using`:
+**Changing a released export to `public` can break callers.** A script
+that relied on `using MyPkg` followed by `greet("Julia")` can fail even
+though `MyPkg.greet("Julia")` still works. Check the last released API,
+the package's [compatibility policy](https://pkgdocs.julialang.org/v1/creating-packages/),
+changelog, documentation, examples and available downstream uses. Absence
+of references in the repository cannot establish that a name is unused.
 
-```sh
-$ julia --project -e 'using MyPkg; println(sort(filter(n -> Base.isexported(MyPkg, n), names(MyPkg; all=true))))'
-```
+- For a collision in consumer code, narrow that consumer's imports or use
+  qualified calls. Avoid changing a shared package for a local conflict.
+- For a released export, identify the migration path and coordinate removal
+  with the package's breaking-release policy. Keep uncertain exports during
+  a compatibility-preserving cleanup.
+- For an unreleased helper exposed solely for tests, remove it from the
+  export list and import it explicitly in the tests that need it.
 
-```sh
-$ rg -n '^\s*export\b' src/
-```
+## Inventory the public surface
 
-`names(MyPkg; all=true)` includes all bindings for comparison. A single
-`export` line can list many names, so read the statements rather than grepping
-for one name.
-
-## Step 2: Classify each exported name as public or internal
-
-For every exported name, find out whether it is genuinely public:
-
-- **Documented / intended API** — appears in `docs/` (`@docs` blocks), the
-  README, or package examples. Keep it exported (or see Step 4 for `public`).
-- **Referenced by another package / a user-facing entry point** — public; keep.
-- **Used only inside `src/` or only by `test/`** — internal; remove the export.
-
-Search each candidate across the whole repository:
+Run this in a fresh Julia 1.11+ process before and after the edit. Substitute
+the actual package name for `MyPkg`. Repeat for relevant submodules.
 
 ```sh
-$ rg -n --glob '!Manifest.toml' '\bhelper_name\b'
-```
-
-If the only hits outside `src/` are in `test/`, the export exists solely for
-`Pkg.test`, which is exactly the case to fix. Treat docs as the source of
-truth: a name that is documented is public even if nothing in `src/` calls it.
-
-## Step 3: Remove the export and import the internal in tests
-
-Before editing, tell the user which files you are about to change (especially
-when modifying an existing package). Then delete the name from the `export`
-list in `src/MyPkg.jl` — the function itself stays exactly where it is — and
-update the test suite to reach it explicitly.
-
-Before (documented only by an accidental export):
-
-```julia
-# src/MyPkg.jl
-export fit_model, initial_guess   # initial_guess is internal
-```
-
-```julia
-# test/runtests.jl
-using Test
-using MyPkg
-
-@testset "initial_guess" begin
-    @test initial_guess(x, y) isa NamedTuple   # works only because of the export
+julia --startup-file=no --project=. -e '
+import MyPkg
+for name in sort(names(MyPkg))
+    println(name, " exported=", Base.isexported(MyPkg, name),
+            " public=", Base.ispublic(MyPkg, name),
+            " defined=", isdefined(MyPkg, name))
 end
+'
 ```
 
-After — import only what the test needs, keeping the public API clean:
+`names(MyPkg)` includes the module name and both exported and public-only
+names. Check `Base.isexported` to distinguish the two. An undefined name
+needs investigation for a typo, stale declaration or missing definition.
 
-```julia
-# src/MyPkg.jl
-export fit_model
+Inspect the actual declarations and uses. Fixed-string searches work for
+names containing punctuation such as `update!` or `@helper`.
+
+```sh
+rg -n '^\s*(export|public)\b' src/
+rg -n -F -- 'greeting_prefix'
 ```
 
-```julia
-# test/runtests.jl
-using Test
-using MyPkg
-using MyPkg: initial_guess   # explicit internal import
+Read multiline declarations and check reexports, generated names, macros
+and extensions. Runtime inspection covers only the modules loaded in that
+session.
 
-@testset "initial_guess" begin
-    @test initial_guess(x, y) isa NamedTuple
-end
-```
+## Move test-only access into tests
 
-Prefer testing through the public API first. Import an internal directly only
-when the helper has meaningful behavior that cannot be exercised through the
-public path (see [[developing-julia-package]]).
-
-Notes that matter when editing tests:
-
-- `using MyPkg: name` imports just that name; `import MyPkg` plus a fully
-  qualified `MyPkg.name` is the other acceptable form. Avoid pulling in
-  `MyPkg` wholesale in a test whose point is to exercise internals.
-- Macros need the same treatment: `using MyPkg: @internal_macro`.
-- If many tests reach into many internals, that is a signal the tests are
-  testing implementation rather than behavior — consider rewriting them, or
-  moving shared test fixtures into `test/` instead of exporting from `src/`.
-
-## Step 4: Use `public` (not `export`) when a name is public but unexported
-
-Sometimes a symbol is meant to be callable but should **not** be dumped into
-every caller's namespace. On Julia 1.11+, mark it with `public`:
+Suppose an unpublished package currently declares
+`export greet, greeting_prefix` because a test uses the helper. Keep the
+implementation and remove just the accidental export in `src/MyPkg.jl`.
 
 ```julia
 module MyPkg
-
-public internal_api_for_advanced_users
-internal_api_for_advanced_users(x) = ...
-
+export greet
+greeting_prefix(name) = "Hello, " * name
+greet(name) = greeting_prefix(name) * "!"
 end
 ```
 
-`public` records the name as public API (so doc tooling and users know it is
-supported) without adding it to the names exported by `using MyPkg`; callers
-still write `MyPkg.internal_api_for_advanced_users`. Do not use `public` as a
-substitute for fixing tests that merely needed an import — Step 3 is the fix
-for test-only access.
-
-## Step 5: Verify
-
-Run the full test suite; the explicit imports should keep every test passing:
-
-```sh
-$ julia --project -e 'using Pkg; Pkg.test()'
-```
-
-See [[testing-julia-package]] for test setup and optional focused or parallel
-runs while iterating.
-
-Confirm the exported surface shrank:
-
-```sh
-$ julia --project -e 'using MyPkg; println(sort(filter(n -> Base.isexported(MyPkg, n), names(MyPkg; all=true))))'
-```
-
-A successful cleanup looks like:
-
-- `Pkg.test()` still passes.
-- The export list no longer contains the internal name.
-- Tests that need the internal name import it with `using MyPkg: name`.
-
-If the package runs quality checks, let [Aqua.jl](https://github.com/JuliaTesting/Aqua.jl)
-catch exported-but-undefined names and other API mistakes (see
-[[generating-julia-package]] for adding Aqua to the test environment):
+Test public behavior first. If a direct helper test adds useful coverage,
+import that name in its test module. For example, `test/runtests.jl` can use
 
 ```julia
-using Aqua
-Aqua.test_all(MyPkg)   # includes undefined_exports and unbound_args checks
+using Test
+using MyPkg: greet, greeting_prefix
+
+@testset "greetings" begin
+    @test greet("Julia") == "Hello, Julia!"
+    @test greeting_prefix("Ada") == "Hello, Ada"
+end
 ```
 
-If you are preparing the package for registration, continue with the
-pre-registration checklist in [[generating-julia-package]] (compat bounds,
-version, full test suite).
+Alternatively, use `import MyPkg` and call `MyPkg.greeting_prefix`. For an
+internal macro, use `using MyPkg: @helper`. Keep test fixtures under `test/`.
 
-## What counts as a breaking change
+For a **new supported** function intended for qualified use, consider a
+`public` declaration when the minimum Julia version is 1.11 or newer.
+Check the package's existing compatibility approach for older versions,
+which cannot parse the bare keyword. Leave private helpers unmarked.
 
-Removing an export is a **breaking change** for anyone who relied on
-`using MyPkg; helper` — even if your intent was that the helper be internal. In
-practice:
+## Verify the user's import pattern
 
-- If the name was truly internal (undocumented, only used by your own tests),
-  removing the export is low-risk; ship it in a patch or minor release.
-- If the name appears in docs, README, or examples, it is public: removing its
-  export is a breaking change and should follow the package's SemVer policy
-  (major bump), or be replaced with `public` if you only want to stop
-  auto-injecting it into caller scopes.
+Explicit test imports keep working even if a required export disappears.
+Exercise the expected consumer behavior in a separate process without those
+imports. For this example, check the public call and the helper's status.
 
-## Pitfalls
+```sh
+julia --startup-file=no --project=. -e '
+using MyPkg
+@assert greet("Julia") == "Hello, Julia!"
+@assert Base.isexported(MyPkg, :greet)
+@assert !Base.ispublic(MyPkg, :greeting_prefix)
+'
+```
 
-- **Removing only some occurrences.** A name can be listed on several `export`
-  lines or re-listed after a refactor; grep for the name, not just the first
-  `export`.
-- **Leaving the test import implicit.** After deleting the export, a test that
-  still does `using MyPkg` and calls the bare name fails with
-  `UndefVarError` — add `using MyPkg: name` (or qualify it).
-- **Treating a documented symbol as internal.** Docs are the contract; check
-  `docs/` and the README before cutting an export.
-- **Using `public` to paper over test access.** `public` does not put the name
-  in scope for `using MyPkg`, so tests would still not see it; import it
-  explicitly instead.
-- **Forgetting macros.** `export @m` and `public @m` have the same semantics;
-  import macros the same way in tests.
-- **Forgetting downstream consumers.** An export is a promise to every
-  package that does `using MyPkg`; when in doubt, deprecate rather than delete.
+Compare the inventories and confirm that only the intended names changed.
+Run the full suite from the package root. For setup and focused local runs,
+see [[testing-julia-package]].
+
+```sh
+julia --project -e 'using Pkg; Pkg.test()'
+```
+
+If the test environment uses [Aqua.jl](https://github.com/JuliaTesting/Aqua.jl),
+`using Aqua, MyPkg` followed by `Aqua.test_undefined_exports(MyPkg)` can flag
+undefined declarations. This check cannot tell whether an existing caller
+relies on a removed export.
