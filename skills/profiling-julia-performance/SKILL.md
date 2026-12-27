@@ -245,24 +245,45 @@ analyze the local package from a separate tooling environment.
 
 ## Check a kernel with an allocation constraint
 
-[AllocCheck.jl](https://julialang.github.io/AllocCheck.jl/dev/) checks generated
-LLVM code for a particular argument signature. This can reveal possible
-allocations on branches a runtime measurement did not exercise.
+[AllocCheck.jl](https://julialang.github.io/AllocCheck.jl/dev/) inspects
+generated LLVM code for a particular argument signature. Use it when a
+warmed measurement of one branch leaves other paths untested.
 
 ```julia
 using AllocCheck, Test
 
-@check_allocs duplicate(x) = copy(x)
-@test duplicate(0.5) == 0.5
-@test_throws AllocCheckFailure duplicate(rand(3, 3))
+select_result(x, save) = save ? copy(x) : x
+reuse_input(x) = select_result(x, false)
+x = collect(1:4096)
+@test reuse_input(x) === x
+snapshot = select_result(x, true)
+@test snapshot == x && snapshot !== x
+
+reports = AllocCheck.check_allocs(select_result, (typeof(x), Bool))
+display(reports)
+display(AllocCheck.check_allocs(reuse_input, (typeof(x),)))
+
+@check_allocs checked_result(x, save) = select_result(x, save)
+@test_throws AllocCheckFailure checked_result(x, false)
+@test checked_result(1, true) == 1
 ```
 
-Copying the scalar needs no new buffer. Copying the matrix requires storage
-for the result. Inspect `err.errors` on an `AllocCheckFailure` for details.
-Check the specialization used by the application.
-
-- By default the check ignores allocations on throwing paths. Pass
-  `ignore_throw=false` when these paths must also avoid allocations.
+- With AllocCheck 0.2.8, look for the `copy` in the report for
+  `select_result`. A `Bool` argument permits either branch. The compiler can
+  eliminate the copy in `reuse_input`, which always passes `false`.
+- `@check_allocs` checks the call before running the body. Even
+  `checked_result(x, false)` fails the check for this vector because the
+  same signature permits a copy. Copying the integer needs no new buffer.
+  Inspect `err.errors` on an `AllocCheckFailure` for details.
+- [Load the application's dependencies](https://julialang.github.io/AllocCheck.jl/dev/#The-difference-between-check_allocs-and-@check_allocs)
+  in a fresh process before checking. Compare values and storage
+  sharing with the unwrapped call. In a Julia 1.10.14 session with
+  AllocCheck 0.2.8 and GPUCompiler 2.33.1, adding a more specific
+  method after the first check made the original function return a
+  copy while the checked wrapper still returned the input.
+- By default the check ignores allocations on throwing paths. Use
+  `@check_allocs ignore_throw=false` before the definition when those
+  paths matter.
 - The wrapper can allocate at entry. Wrap the outer kernel or main loop
   so the checking overhead is paid once per call, outside the inner loop.
 

@@ -68,7 +68,9 @@ end
   sequence when estimating the total cost of a batch.
 
 Use [[profiling-julia-performance]] to trace the allocation in a warmed
-call. Check each relevant path directly when allocations are prohibited.
+call. When allocations are prohibited, also check the signature with
+AllocCheck. Both values of `save` have type `Bool`, so static analysis
+can flag a possible copy even when one measured call skips it.
 
 ## Check what the call includes
 
