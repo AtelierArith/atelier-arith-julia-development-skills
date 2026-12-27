@@ -68,6 +68,23 @@ shows how to test the change above.
 | [Loading and compilation](https://docs.julialang.org/en/v1/manual/performance-tips/#Execution-latency,-package-loading-and-package-precompiling-time) | [Separate loading and first-call time](skills/precompiling-julia-package/SKILL.md#separate-loading-compilation-and-execution) | [Precompile a representative workload](skills/precompiling-julia-package/SKILL.md#precompile-a-representative-call) |
 | [Numerical shortcuts and I/O](https://docs.julialang.org/en/v1/manual/performance-tips/#Miscellaneous) | [Check overflow, rounding, subnormals and `BigInt`](skills/applying-julia-performance-tips/references/numbers.md) | [Measure text output, logging and remote calls](skills/applying-julia-performance-tips/references/io.md) |
 
+### Try the local package benchmark
+
+The [standalone benchmark](skills/applying-julia-performance-tips/SKILL.md#benchmark-a-change)
+runs without a local package. To try the `MyPkg` example on Julia 1.13,
+use the files from the same checkout. Older copies of the skills can
+define different functions in `MyPkg`.
+
+1. Start in an empty directory. Follow steps 1 and 2 of
+   [Create a package in place](skills/generating-julia-package/SKILL.md#create-a-package-in-place-by-default)
+   to generate a UUID and write `Project.toml`.
+2. Use the [three source files for `center_signal`](skills/developing-julia-package/SKILL.md#organize-a-change-across-files)
+   in `src/`. [Set up the test project](skills/testing-julia-package/SKILL.md#set-up-the-test-project)
+   and use the [`center_signal` tests](skills/developing-julia-package/SKILL.md#test-behavior-through-the-public-api)
+   for `test/runtests.jl`.
+3. Run `julia --project -e 'using Pkg; Pkg.test()'`. From the same directory,
+   [benchmark the checkout](skills/applying-julia-performance-tips/references/package-benchmarks.md#define-the-measurement).
+
 ## Installation
 
 Choose one installation method per client to avoid duplicate skills.
@@ -143,6 +160,9 @@ Set `skills_dir` to the chosen destination. To add just Julia Performance
 Tips, set `only=applying-julia-performance-tips` in the loop. Leave `only`
 empty to include all skills. Each installation includes the entire skill
 folder with its examples and selector metadata.
+
+You can [try the local package benchmark](#try-the-local-package-benchmark)
+without installing the other skills.
 
 Check for existing installations in other locations first.
 [Codex can list skills with the same name more than once](https://learn.chatgpt.com/docs/build-skills).
