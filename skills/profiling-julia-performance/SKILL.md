@@ -110,6 +110,12 @@ allocations can be missed. Use `@allocated` for total bytes and
 `@allocations` for the event count in separate warmed calls. Recorded
 bytes can differ from `@allocated` even at the full sampling rate.
 
+If memory grows while allocations per call stay low, inspect long-lived
+results. For example, a small view can keep a large input alive.
+Use [`Base.summarysize`](https://docs.julialang.org/en/v1/base/base/#Base.summarysize)
+on the cache to estimate the bytes reachable through all entries together.
+Compare the result with an empty cache and with the expected data volume.
+
 ### Check a change against the same workload
 
 The broadcast in `workload` builds a vector for each `sum`. For this

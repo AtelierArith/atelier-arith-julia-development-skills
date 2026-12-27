@@ -184,7 +184,8 @@ end
 Compare the median time and memory for one scan and for 19 scans.
 `$data[$idx]` times the copy. Interpolating the whole slice as
 `$(data[idx])` would copy it before timing starts. Repeat with the caller's
-index pattern and check whether an independent snapshot is required.
+index pattern. For a cached result, [measure what stays reachable](trials.md#check-what-a-small-result-keeps-alive)
+and check whether the caller needs an independent snapshot.
 
 ## Check repeated indices before using views
 
