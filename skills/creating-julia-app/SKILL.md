@@ -49,6 +49,14 @@ end
 Keep command execution inside the entry point. Importing the package as a
 library should leave the caller's arguments and streams alone.
 
+The example reverses Unicode code points within each argument. If the CLI
+must keep combining marks or emoji sequences together, declare the Unicode
+standard library in the package's dependencies. Import
+[`graphemes`](https://docs.julialang.org/en/v1/stdlib/Unicode/#Unicode.graphemes)
+with `using Unicode: graphemes`, define
+`reverse_text(s) = join(reverse!(collect(graphemes(s))))` and use
+`reverse_text.(args)`. Check that `reverse_text("か\u3099A") == "Aか\u3099"`.
+
 ## Run from the checkout
 
 Use the [Julia command line](https://docs.julialang.org/en/v1/manual/command-line-interface/)
@@ -90,7 +98,7 @@ For a trusted local checkout, run this from the package root. Development
 mode tracks edits to the local source.
 
 ```sh
-julia --startup-file=no --project=. -e 'using Pkg; Pkg.Apps.develop(path="."); Pkg.Apps.status()'
+julia --startup-file=no --project=. -e 'using Pkg; Pkg.Apps.develop(path=pwd()); Pkg.Apps.status()'
 ```
 
 With the default depot, the launcher goes under `~/.julia/bin`. With a
@@ -101,15 +109,33 @@ is on PATH, run the **executable name** from `[apps]`.
 my-reverse some input string
 ```
 
+- For a local Git repository, `Pkg.Apps.add(path=pwd())` installs a snapshot
+  of the committed code. Use `develop` to test uncommitted edits. Run either
+  command from the package root so `pwd()` supplies its absolute path.
 - For a registered app, use `Pkg.Apps.add` with the actual package name and
   version. For a trusted Git URL, use `Pkg.Apps.add(url=repo, rev=commit)`
-  with the repository URL and a reviewed commit ID. For a local Git repository,
-  `Pkg.Apps.add(path=".")` installs a snapshot.
+  with the repository URL and a reviewed commit ID.
 - Inspect installations with `pkg> app status`. Update a specific package
   with `pkg> app update MyReverseApp` when it tracks a release. Remove the
   example installation with `pkg> app rm MyReverseApp`.
 - Apps normally run with the Julia executable used for installation.
   `JULIA_APPS_JULIA_CMD` overrides it for all apps using that environment.
+
+### Separate Julia flags from app arguments
+
+With `-m`, put Julia options before the module name. The arguments after the
+name go to the app, including a literal `--`. The installed launcher treats
+the first `--` as a [separator for Julia flags](https://pkgdocs.julialang.org/v1/apps/#Runtime-Julia-Flags).
+Without a separator, all arguments go to the app.
+
+```sh
+julia --startup-file=no --project=. --threads=2 -m MyReverseApp --help "two words" 日本語
+my-reverse --threads=2 -- --help "two words" 日本語
+```
+
+Both commands should print `pleh-- sdrow owt 語本日`. This example treats
+`--help` as text. To pass a literal `--` to the installed app, run
+`my-reverse -- --`.
 
 ## Multiple executables
 
