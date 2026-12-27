@@ -48,8 +48,12 @@ the entire call stack, so a high count can come from expensive callees.
 - In flat output, use `sortedby=:overhead` to rank locations by samples spent
   in the frame itself. The default display can hide native frames. Add
   `C=true` to investigate time in native libraries or garbage collection.
-- For the caller chain, try `Profile.print(format=:tree, maxdepth=12, noisefloor=2.0)`.
-  Look for the path from your entry point into the expensive operation.
+- For the caller chain, start with `Profile.print(format=:tree)`. Follow the
+  path from the entry point into the expensive operation. If the output is
+  long, print the same samples with `noisefloor=2.0` to hide rare paths or
+  `maxdepth=12` to limit nesting. A depth limit can hide the hot call itself.
+  Check the [tree without those limits](https://docs.julialang.org/en/v1/stdlib/Profile/#Profile.print)
+  before concluding that a function never appeared.
 - For graphical inspection, use [ProfileView.jl](https://github.com/timholy/ProfileView.jl)
   with `ProfileView.view()` or [PProf.jl](https://github.com/JuliaPerf/PProf.jl)
   with `PProf.pprof()` after collecting samples. PProf writes a profile and
@@ -83,11 +87,28 @@ if !isempty(records)
 end
 ```
 
-Follow the stack back to the reduction in `workload`. On Julia 1.11+, use
-`Profile.Allocs.print()` for an aggregate view before clearing the profile.
+Follow the largest recorded allocation back to the broadcast in `workload`.
+Many smaller allocations elsewhere can cost more in total. On Julia 1.11+,
+print the same records before calling `measure` again.
+
+```julia
+if VERSION >= v"1.11"
+    Profile.Allocs.print(format=:flat, sortedby=:count)
+    Profile.Allocs.print(format=:tree)
+end
+```
+
+In the [allocation report](https://docs.julialang.org/en/v1/stdlib/Profile/#Profile.Allocs.print),
+the `Count` column shows recorded bytes attributed to each frame. Locate
+large totals in the flat report and trace their callers in the tree.
+Adding bytes across stack frames would count the same allocation more
+than once.
+
 Use a short run for full tracing. For allocation-heavy programs, lower
 `sample_rate` and rerun. Sampling selects events uniformly, so a few large
-allocations can be missed.
+allocations can be missed. Use `@allocated` for total bytes and
+`@allocations` for the event count in separate warmed calls. Recorded
+bytes can differ from `@allocated` even at the full sampling rate.
 
 ### Check a change against the same workload
 
