@@ -1,0 +1,4 @@
+interface:
+  display_name: "Julia installation"
+  short_description: "Check Juliaup, PATH and the selected Julia runtime"
+  default_prompt: "Use $installing-julia to explain which Julia version this shell starts and how to select the version this project needs."

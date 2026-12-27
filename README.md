@@ -28,8 +28,8 @@ Plugin containing Julia development skills for **Claude Code**, **Codex**, and *
 | Repeated calls are slow and the cause is unclear | [Julia runtime profiling](skills/profiling-julia-performance/SKILL.md) | CPU samples and allocation sites in a representative run |
 | A specific loop or array operation is expensive | [Julia Performance Tips](skills/applying-julia-performance-tips/SKILL.md) | Correctness, median time and allocations before and after a change |
 
-In Codex, type `$` and select `aa-jl:applying-julia-performance-tips` for
-the plugin or `applying-julia-performance-tips` for a local skill folder.
+In Codex, type `$` and search for `applying-julia-performance-tips`.
+The plugin and links into this checkout can show the `aa-jl:` prefix.
 Select the function or include its source with a request like this one.
 
 ```text
@@ -138,11 +138,14 @@ paths before switching methods.
 )
 ```
 
-In Codex, type `$applying-julia-performance-tips` in the skill selector.
-In the OpenCode terminal, look for `applying-julia-performance-tips` in
-`/skills`. Restart the client if the list is stale. If a name is missing,
-check for `<skills_dir>/<skill-name>/SKILL.md` and confirm that any link
-points to the intended checkout.
+In Codex, type `$` and select the name shown for your installation.
+Copied folders appear as `applying-julia-performance-tips`. Links into
+this checkout can appear as `aa-jl:applying-julia-performance-tips`.
+In OpenCode, look for `applying-julia-performance-tips` in `/skills`.
+
+Restart the client if the list is stale. If a name is missing, check for
+`<skills_dir>/<skill-name>/SKILL.md` and confirm that any link points to
+the intended checkout.
 
 ## Updating
 
@@ -201,6 +204,10 @@ files in place. For a project install, review and commit the resulting diff.
 
 ## Repository Structure
 
+Each skill's `SKILL.md` contains its trigger and instructions. Codex also
+reads the [display name, short description and example prompt](https://learn.chatgpt.com/docs/build-skills)
+from `agents/openai.yaml`.
+
 ```text
 .
 ├── .claude-plugin/
@@ -214,45 +221,52 @@ files in place. For a project install, review and commit the resulting diff.
 └── skills/
     ├── applying-julia-performance-tips/
     │   ├── SKILL.md
-    │   └── agents/
-    │       └── openai.yaml
+    │   └── agents/openai.yaml
     ├── auditing-julia-package-practices/
-    │   └── SKILL.md
+    │   ├── SKILL.md
+    │   └── agents/openai.yaml
     ├── creating-julia-app/
-    │   └── SKILL.md
+    │   ├── SKILL.md
+    │   └── agents/openai.yaml
     ├── debugging-julia/
-    │   └── SKILL.md
+    │   ├── SKILL.md
+    │   └── agents/openai.yaml
     ├── developing-julia-package/
-    │   └── SKILL.md
+    │   ├── SKILL.md
+    │   └── agents/openai.yaml
     ├── developing-julia-rust-bindings/
     │   ├── SKILL.md
-    │   ├── agents/
-    │   │   └── openai.yaml
+    │   ├── agents/openai.yaml
     │   └── references/
     │       ├── colmat.md
     │       └── upstream-reports.md
     ├── documenting-julia-package/
-    │   └── SKILL.md
+    │   ├── SKILL.md
+    │   └── agents/openai.yaml
     ├── finding-latest-julia-version/
-    │   └── SKILL.md
+    │   ├── SKILL.md
+    │   └── agents/openai.yaml
     ├── fixing-julia-exports/
-    │   └── SKILL.md
+    │   ├── SKILL.md
+    │   └── agents/openai.yaml
     ├── generating-julia-package/
-    │   └── SKILL.md
+    │   ├── SKILL.md
+    │   └── agents/openai.yaml
     ├── installing-julia/
-    │   └── SKILL.md
+    │   ├── SKILL.md
+    │   └── agents/openai.yaml
     ├── precompiling-julia-package/
     │   ├── SKILL.md
-    │   └── agents/
-    │       └── openai.yaml
+    │   └── agents/openai.yaml
     ├── profiling-julia-performance/
     │   ├── SKILL.md
-    │   └── agents/
-    │       └── openai.yaml
+    │   └── agents/openai.yaml
     ├── testing-julia-package/
-    │   └── SKILL.md
+    │   ├── SKILL.md
+    │   └── agents/openai.yaml
     └── using-juliacheck/
-        └── SKILL.md
+        ├── SKILL.md
+        └── agents/openai.yaml
 ```
 
 ## Adding a New Skill
@@ -266,8 +280,10 @@ files in place. For a project install, review and commit the resulting diff.
    ---
    ```
 
-2. Add the skill to the lists in this README and `AGENTS.md`. Include any
-   supporting files in the repository tree above.
+2. Update the lists in this README and `AGENTS.md`, including the repository
+   tree above. For Codex, you can supply a distinct display name and a
+   starter prompt in `agents/openai.yaml`. Include `$<skill-name>` in that
+   prompt.
 3. Bump the plugin version in the [Claude Code manifest](.claude-plugin/plugin.json)
    and [Codex manifest](.codex-plugin/plugin.json). Set both `metadata.version`
    and the `aa-jl` entry's `version` in the

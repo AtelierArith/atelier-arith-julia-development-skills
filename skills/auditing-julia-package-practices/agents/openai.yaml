@@ -1,0 +1,4 @@
+interface:
+  display_name: "Julia package review"
+  short_description: "Review a package and prioritize findings by impact"
+  default_prompt: "Use $auditing-julia-package-practices to review this package and rank the findings by impact, with file references and suggested fixes."

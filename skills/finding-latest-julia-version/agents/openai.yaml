@@ -1,0 +1,4 @@
+interface:
+  display_name: "Julia release lookup"
+  short_description: "Find a stable Julia version and check its binary metadata"
+  default_prompt: "Use $finding-latest-julia-version to identify the latest stable release compatible with this project and cite the official metadata."

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Julia package development"
+  short_description: "Implement a change in an existing Julia package"
+  default_prompt: "Use $developing-julia-package to implement this change in the existing package, update the relevant tests and run the suite."

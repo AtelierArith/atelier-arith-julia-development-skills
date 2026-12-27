@@ -1,0 +1,4 @@
+interface:
+  display_name: "Julia command-line apps"
+  short_description: "Build and test a Julia executable with @main and Pkg Apps"
+  default_prompt: "Use $creating-julia-app to build a Julia command-line app and verify its installed command, arguments and exit codes."

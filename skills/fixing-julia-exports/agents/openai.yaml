@@ -1,0 +1,4 @@
+interface:
+  display_name: "Julia package exports"
+  short_description: "Check exported names, public API and naming conflicts"
+  default_prompt: "Use $fixing-julia-exports to review the exported names, flag conflicts and explain how each proposed change affects callers."

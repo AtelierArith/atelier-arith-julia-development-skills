@@ -1,0 +1,4 @@
+interface:
+  display_name: "JuliaCheck"
+  short_description: "Check Julia source against rules and interpret findings"
+  default_prompt: "Use $using-juliacheck to run JuliaCheck.jl on the source directory and explain each finding with its rule and location."
