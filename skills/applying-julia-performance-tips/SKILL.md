@@ -135,8 +135,9 @@ run_transform(t::Transform) = map(t.apply, t.data)
   already known to inference when the compilation cost is justified.
 - With `using InteractiveUtils`, inspect `@code_warntype` on real arguments.
   Trace a poorly inferred value to an expensive use. Small unions can be
-  efficient. Choose an accumulator that handles promotion and overflow, and
-  use `zero(x)` for a branch that must return the same numeric type as `x`.
+  efficient. Inspect the [accumulator inside the loop](references/specialization.md#keep-the-accumulator-type-stable)
+  separately from the return type. Account for promotion and overflow.
+  Use `zero(x)` for a branch that must return the same numeric type as `x`.
 - For [closures](references/closures.md), decide which updates must stay
   visible. A `let` binding can ignore later reassignments while sharing a
   mutable object. A typed local converts values on assignment. If you see
