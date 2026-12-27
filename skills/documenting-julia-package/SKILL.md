@@ -43,8 +43,9 @@ they exist:
 projects = ["docs"] # Include "test" or "benchmark" too when those projects exist.
 ```
 
-Declare Documenter and the local package in `docs/Project.toml`. Workspace
-projects do not inherit the root package's dependencies:
+Declare Documenter, the local package and anything the examples import
+directly in `docs/Project.toml`. Workspace members share a manifest. Each
+member needs its own direct dependencies.
 
 ```toml
 [deps]
@@ -95,19 +96,16 @@ makedocs(;
 ## Step 4: Add docstrings and pages
 
 `docs/src/index.md` is the landing page. Splice docstrings into Markdown with
-`@docs` (one object per line), and use `@meta` to set the module for a page:
+[`@docs`](https://documenter.juliadocs.org/stable/man/syntax/), one object
+per line. Qualify the names so this page also works in isolated test modules.
 
 ````markdown
 # MyPkg.jl
 
-```@meta
-CurrentModule = MyPkg
-```
-
 ## Reference
 
 ```@docs
-greet
+MyPkg.greet
 ```
 ````
 
@@ -163,8 +161,13 @@ julia> MyPkg.greet()
 
 The docs build already runs [doctests](https://documenter.juliadocs.org/stable/man/doctests/).
 If `Pkg.test()` should also catch stale examples, follow [[testing-julia-package]].
-Merge the Documenter entry from Step 2 into the existing `[deps]` in
-`test/Project.toml`. Resolve the shared manifest from the workspace root.
+Merge the Documenter dependency and compatibility bound from Step 2 into
+`test/Project.toml`. For each doctest run by both commands, include packages
+imported by the example or its setup in **both** the docs and test projects.
+For example, a doctest that runs `using Tables` needs Tables in both
+`[deps]` sections, even if the package lists it as a weak dependency.
+
+Resolve the shared manifest from the workspace root.
 
 ```sh
 julia --project -e 'using Pkg; Pkg.resolve()'
@@ -184,6 +187,15 @@ end
 By default, `doctest(MyPkg)` checks docstrings and the manual under
 `docs/src/`, including the greeting above. Use `manual = false` to check
 only docstrings. It skips the greeting in `docs/src/index.md`.
+
+If a test passes directly but fails under ParallelTestRunner, check
+page metadata. [Documenter 1.20.0](https://github.com/JuliaDocs/Documenter.jl/blob/v1.20.0/src/doctests.jl)
+evaluates `@meta` assignments in `Main`. An import in an
+[isolated test module](https://github.com/JuliaTesting/ParallelTestRunner.jl/blob/v2.11.0/src/execute.jl)
+can leave `MyPkg` undefined in `Main`. If the page sets
+`CurrentModule = MyPkg`, try qualifying the affected `@docs` and `@ref`
+names as in Step 4 and removing that assignment. Preserve other page
+metadata. Rebuild the site and rerun the workers.
 
 For a manual under `guide/`, use the explicit directory overload from
 `test/runtests.jl`. In [Documenter 1.20.0](https://github.com/JuliaDocs/Documenter.jl/blob/v1.20.0/src/doctest.jl),
