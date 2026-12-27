@@ -170,7 +170,9 @@ run_transform(t::Transform) = map(t.apply, t.data)
 - **Broadcasting.** Fuse elementwise work to remove intermediates. If a costly
   expression is constant along an expanded axis,
   [compare fusion with caching](references/array-benchmarks.md#measure-both-directions-of-broadcast-fusion).
-  Preserve evaluation counts for random draws and other side effects.
+  Before applying `@.`, compute any shared total or random draw once.
+  Check which assignments mutate a buffer and how often other side
+  effects occur.
 
 ## Check special cases before applying low-level changes
 
