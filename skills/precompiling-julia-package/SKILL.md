@@ -72,6 +72,28 @@ explains import timings and tracing. Use the relevant signatures and
 compilation times to select a small workload. Measure the user's normal
 startup and import order as well if they affect the result.
 
+### Investigate time spent building the cache
+
+If `Pkg.precompile(; timing=true)` identifies a slow package, inspect the
+[methods compiled during precompilation](https://docs.julialang.org/en/v1/manual/performance-tips/#Reducing-precompilation-time).
+Run this in a fresh process when the package needs rebuilding. Replace
+`MyPkg` with the package name. The setting is internal to Julia and this
+example targets Julia 1.13.
+
+```sh
+julia --startup-file=no --project=. -e '
+    using Pkg
+    Base.PRECOMPILE_TRACE_COMPILE[] = "stderr"
+    Pkg.precompile("MyPkg"; timing=true, strict=true)
+'
+```
+
+Compare expensive signatures with the first-call trace. For example, after
+adding the workload below, check whether compilation of
+`MyPkg.energy(::Vector{Float64})` moved from first use to precompilation.
+An up-to-date cache can leave this trace empty. Repeat timings with tracing
+off to check the effect on both precompilation and first use.
+
 ## Precompile a representative call
 
 If compilation dominates first use, follow the [PrecompileTools.jl guide](https://julialang.github.io/PrecompileTools.jl/stable/).
