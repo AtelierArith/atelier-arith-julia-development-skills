@@ -36,18 +36,25 @@ reports elapsed seconds for `using` (TTFL), the first execution (TTFX) and
 one repeated call. Adjust the inputs and assertion together. Restore input
 state between calls for mutating APIs.
 
+Run this block as a unit in a POSIX shell. The subshell stops on the
+first failure so a later success cannot hide it. If a run fails, fix
+the cause and start a new set of three measurements.
+
 ```sh
-for run in 1 2 3; do
-  julia --startup-file=no --project=. -e '
-      load_time = @elapsed using MyPkg
-      x = [1.0, -2.0, 3.0]
-      first_time = @elapsed result = MyPkg.energy(x)
-      warm_time = @elapsed again = MyPkg.energy(x)
-      @assert result == again == 14.0
-      through_first = load_time + first_time
-      @show load_time first_time through_first warm_time
-  '
-done
+(
+  for run in 1 2 3; do
+    printf 'Run %s\n' "$run"
+    julia --startup-file=no --project=. -e '
+        load_time = @elapsed using MyPkg
+        x = [1.0, -2.0, 3.0]
+        first_time = @elapsed result = MyPkg.energy(x)
+        warm_time = @elapsed again = MyPkg.energy(x)
+        @assert result == again == 14.0
+        through_first = load_time + first_time
+        @show load_time first_time through_first warm_time
+    ' || exit "$?"
+  done
+)
 ```
 
 - **Slow load.** Inspect imports and initialization with `@time_imports`.

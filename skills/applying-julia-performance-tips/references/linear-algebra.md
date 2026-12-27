@@ -5,6 +5,10 @@ workload profile first. A matrix operation can spend time preparing inputs,
 allocating results or executing a generic Julia method. The examples below
 time products with preallocated outputs.
 
+Run each shell block as a unit. The parentheses keep thread settings
+local to a POSIX subshell. The `&&` operators stop the sequence on failure.
+Compare only complete pairs of runs.
+
 ## Benchmark concurrent calls to BLAS
 
 When Julia tasks call BLAS, [check both thread counts](https://docs.julialang.org/en/v1/manual/performance-tips/#man-multithreading-linear-algebra).
@@ -42,11 +46,12 @@ display(@benchmark products!($out, $inputs, $b) evals=1)
 Record the caller's usual settings first. For OpenBLAS, compare fresh
 processes at a fixed Julia thread count.
 Check the printed backend and effective counts before interpreting results.
-These shell settings apply only to the commands shown.
 
 ```sh
-OPENBLAS_NUM_THREADS=1 julia --startup-file=no --project=. --threads=4 products.jl
-OPENBLAS_NUM_THREADS=4 julia --startup-file=no --project=. --threads=4 products.jl
+(
+  OPENBLAS_NUM_THREADS=1 julia --startup-file=no --project=. --threads=4 products.jl &&
+  OPENBLAS_NUM_THREADS=4 julia --startup-file=no --project=. --threads=4 products.jl
+)
 ```
 
 Measure the entire batch, including scheduling. Repeat with
@@ -92,17 +97,19 @@ default backend, then again after loading
 [AppleAccelerate.jl](https://github.com/JuliaLinearAlgebra/AppleAccelerate.jl).
 
 ```sh
-julia --startup-file=no --project=. -e '
-    using Pkg
-    Pkg.add(["BenchmarkTools", "AppleAccelerate"])
-'
-OPENBLAS_NUM_THREADS=1 julia --startup-file=no --project=. --threads=1 multiply.jl
-OPENBLAS_NUM_THREADS=1 julia --startup-file=no --project=. --threads=1 -e '
-    using AppleAccelerate
-    AppleAccelerate.set_num_threads(1)
-    @show pkgversion(AppleAccelerate) AppleAccelerate.get_num_threads()
-    include("multiply.jl")
-'
+(
+  julia --startup-file=no --project=. -e '
+      using Pkg
+      Pkg.add(["BenchmarkTools", "AppleAccelerate"])
+  ' &&
+  OPENBLAS_NUM_THREADS=1 julia --startup-file=no --project=. --threads=1 multiply.jl &&
+  OPENBLAS_NUM_THREADS=1 julia --startup-file=no --project=. --threads=1 -e '
+      using AppleAccelerate
+      AppleAccelerate.set_num_threads(1)
+      @show pkgversion(AppleAccelerate) AppleAccelerate.get_num_threads()
+      include("multiply.jl")
+  '
+)
 ```
 
 Check the configuration in both logs. OpenBLAS can still appear as a
@@ -132,7 +139,7 @@ disjoint from every input, even when using views.
 
 Save this as `affine.jl` in a project with BenchmarkTools. For a
 single-threaded OpenBLAS comparison, run
-`OPENBLAS_NUM_THREADS=1 julia --startup-file=no --project=. --threads=1 affine.jl`.
+`(OPENBLAS_NUM_THREADS=1 julia --startup-file=no --project=. --threads=1 affine.jl)`.
 
 ```julia
 using BenchmarkTools, LinearAlgebra, Random, Test
