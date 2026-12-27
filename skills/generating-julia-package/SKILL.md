@@ -120,10 +120,22 @@ julia --project=MyPkg -e 'using MyPkg; @assert samefile(pathof(MyPkg), "MyPkg/sr
 Enter `MyPkg/` before working on the generated files. Inspect the module
 and replace any placeholder tests with assertions against its real API.
 For example, PkgTemplates 0.7.63 with `Tests(; project=true)` creates a
-test project with `Test` alone. A direct run cannot load the local package
-in isolation. Follow [[testing-julia-package]] to add the root workspace
-entry, declare the local package in the test project and resolve the shared
-manifest. Check both direct and full test runs.
+test project with `Test` alone and a placeholder testset. From the parent
+directory, the standard package test succeeds because Pkg constructs a
+temporary test environment containing the local package and `Test`.
+
+```sh
+julia --project=MyPkg -e 'using Pkg; Pkg.test()'
+```
+
+The placeholder reports zero tests, so a green run is not evidence of
+coverage until assertions are added. A direct
+`julia --project=MyPkg/test MyPkg/test/runtests.jl` run cannot load the local
+package from that isolated project. Follow [[testing-julia-package]] to add
+the required root workspace entry, declare the local package in the test project
+and resolve the shared manifest. This enables direct test-file execution and
+keeps test dependencies in the repository's shared resolution. After migrating,
+check both direct and full test runs.
 
 ## Prepare for General registration
 
