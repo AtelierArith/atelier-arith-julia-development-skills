@@ -1,9 +1,9 @@
 # Compare Julia array optimizations
 
-Choose one experiment that matches the measured cost. For the fixed-size
-example, use the separate setup for StaticArrays below. For any other
-section, save its Julia code as `arrays.jl` in a project with BenchmarkTools
-and run `julia --startup-file=no --project=. arrays.jl`.
+Choose one experiment that matches the measured cost. The fixed-size
+and threaded examples have their own commands. For the others, save
+the Julia code as `arrays.jl` in a project with BenchmarkTools and run
+`julia --startup-file=no --project=. arrays.jl`.
 
 Use representative shapes and element types for the real comparison. Check
 values, axes, mutation and storage sharing before interpreting timings.
@@ -372,3 +372,59 @@ display(@benchmark prechecked_sum($data, $idx))
   invalid ones. Test offset axes. If the API requires one-based indexing,
   enforce it with [`Base.require_one_based_indexing(data)`](https://docs.julialang.org/en/v1/base/arrays/#Base.require_one_based_indexing).
   This still leaves the index values to check.
+
+## Avoid concurrent writes to a packed mask
+
+A [`BitVector`](https://docs.julialang.org/en/v1/base/arrays/#Base.BitArray)
+packs up to 64 values into eight bytes. Writes to different indices
+can update the same 64-bit word. Keep writes to the mask serial.
+The shared word can also invalidate the independence required by
+`@simd ivdep`.
+
+Compare a serial broadcast with a threaded loop that writes to a
+`Vector{Bool}` and then packs the finished result. Use disjoint buffers
+per call. Save this as `masks.jl` in a project with BenchmarkTools and
+run `julia --startup-file=no --project=. --threads=4 masks.jl`. Repeat
+with `--threads=1`.
+
+```julia
+using BenchmarkTools, Random, Test
+
+function classify!(mask::BitVector, work::Vector{Bool}, data::Vector{Float64}, cutoff)
+    axes(mask) == axes(work) == axes(data) ||
+        throw(DimensionMismatch("expected matching axes"))
+    Threads.@threads for i in eachindex(work, data)
+        work[i] = data[i] > cutoff
+    end
+    return copyto!(mask, work)
+end
+
+broadcast_mask!(mask, data, cutoff) = (mask .= data .> cutoff)
+
+@show Threads.nthreads()
+data = rand(Xoshiro(42), 65_539)
+cutoff = 0.25
+expected = data .> cutoff
+mask = falses(length(data))
+work = Vector{Bool}(undef, length(data))
+@test mask isa BitVector
+@test expected isa BitVector
+@test classify!(mask, work, data, cutoff) === mask
+@test mask == work == expected
+fill!(mask, false)
+@test broadcast_mask!(mask, data, cutoff) == expected
+display(@benchmark broadcast_mask!($mask, $data, $cutoff) evals=1)
+display(@benchmark classify!($mask, $work, $data, $cutoff) evals=1)
+@test mask == expected
+```
+
+- Both `falses(n)` and the comparison `data .> cutoff` produce packed
+  vectors here. Check the destination type. `similar(mask)` also gives
+  a packed vector. Allocate the scratch vector explicitly.
+- Each [loop iteration](https://docs.julialang.org/en/v1/manual/multi-threading/#Using-@threads-without-data-races)
+  writes one byte in `work`. `@threads` waits for the loop to finish
+  before `copyto!` writes the packed mask.
+- Both benchmarks reuse their buffers. Account for scratch space and
+  time the entire operation, including scheduling and packing. For a
+  cheap comparison, the serial broadcast can be faster. Repeat with
+  the caller's predicate, sizes and thread count.

@@ -189,7 +189,8 @@ setup. Save the inputs if they must be
   caller's settings before timing. Use `@simd` only when iteration reordering
   is safe. Check [reduction error](references/numbers.md#check-a-reduction-before-enabling-simd) and overlapping
   views. Use `@simd ivdep` only after ruling out loop-carried memory
-  dependencies.
+  dependencies. In a [packed mask](references/array-benchmarks.md#avoid-concurrent-writes-to-a-packed-mask),
+  different indices can share a storage word. Avoid concurrent writes.
 - **Floating point.** Check numerical requirements before using `@fastmath`
   or flushing subnormals to zero. Keep checks for nonfinite values outside
   `@fastmath`. Compare with an implementation that omits the macro.
