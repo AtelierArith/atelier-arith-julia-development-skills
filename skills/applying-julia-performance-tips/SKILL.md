@@ -173,7 +173,10 @@ a slice pays off or compare three ways to compute 3D cross products.
   in a separate process. The setting affects the current thread.
 - **Arithmetic.** Consider `abs2(z)` for squared magnitudes and `div`, `fld`
   or `cld` for integer division with the intended rounding. Verify result types
-  and extreme values. For allocation-heavy BigInt or BigFloat computations,
+  and extreme values. For narrow integers, try
+  [widening a scalar](references/package-benchmarks.md#avoid-converting-an-entire-input-array)
+  before subtraction. Check the promoted type and the range of results.
+  For allocation-heavy BigInt or BigFloat computations,
   investigate MutableArithmetics.jl when ownership permits reuse.
   The [BigInt example](references/numbers.md#reuse-a-private-bigint-accumulator) measures a private
   accumulator and a reusable product buffer separately.
