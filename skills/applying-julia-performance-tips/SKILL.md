@@ -178,9 +178,11 @@ setup. Save the inputs if they must be
 ## Check special cases before applying low-level changes
 
 - **[Loop annotations](https://docs.julialang.org/en/v1/manual/performance-tips/#man-performance-annotations).**
-  Prove every index valid before using `@inbounds`. Check matching axes,
-  offsets and empty inputs with `julia --check-bounds=yes`. When shape
-  matters, test mismatched dimensions with equal lengths too. Restore the
+  Prove every access valid before using `@inbounds`, including
+  [indices read from another array](references/array-benchmarks.md#validate-indices-read-from-another-array).
+  Check matching axes, offsets and empty inputs with
+  `julia --check-bounds=yes`. When shape matters, test mismatched
+  dimensions with equal lengths too. Restore the
   caller's settings before timing. Use `@simd` only when iteration reordering
   is safe. Check [reduction error](references/numbers.md#check-a-reduction-before-enabling-simd) and overlapping
   views. Use `@simd ivdep` only after ruling out loop-carried memory
