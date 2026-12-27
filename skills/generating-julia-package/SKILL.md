@@ -7,19 +7,12 @@ description: Use when you create a new Julia package or project environment — 
 
 ## Project Environment
 
-If you want to create a simple script that depends on external libraries, you should create a "project environment". This means making a `Project.toml` file like the one below.
-
-```toml
-[deps]
-"<Installed Package 1>" = "<UUID for Installed Package 1>"
-"<Installed Package 2>" = "<UUID for Installed Package 2>"
-"<Installed Package 3>" = "<UUID for Installed Package 3>"
-```
-
-To install an external library (for example, `TargetPackage`), run the following in your terminal:
+For a script, run Pkg in the script directory. Replace `Example` with the
+dependency you need. Pkg creates or updates `Project.toml` with the registered
+package UUID.
 
 ```sh
-julia --project -e 'using Pkg; Pkg.add("TargetPackage")'
+julia --project=. -e 'using Pkg; Pkg.add("Example")'
 ```
 
 ## Package Directory
@@ -41,8 +34,7 @@ To create `Project.toml` and `src/MyPkg.jl` directly in the current working dire
 1. Generate a UUID for the `uuid` field of `Project.toml`:
 
    ```sh
-   $ julia -E 'using UUIDs; string(uuid4())'
-   "43d6671a-6eab-408d-9ef9-8f584d9146fb" # Example output.
+   julia -E 'using UUIDs; string(uuid4())'
    ```
 
 2. Write `./Project.toml` with the package name and the UUID from step 1:
@@ -54,11 +46,12 @@ To create `Project.toml` and `src/MyPkg.jl` directly in the current working dire
    version = "0.1.0"
    ```
 
-3. Write `./src/MyPkg.jl` with the module skeleton:
+3. Create `src/` if needed and write `./src/MyPkg.jl` with the module skeleton:
 
    ```julia
    module MyPkg
 
+   """Return a greeting."""
    greet() = "Hello"
 
    end # module MyPkg
@@ -67,7 +60,7 @@ To create `Project.toml` and `src/MyPkg.jl` directly in the current working dire
 4. Verify by loading the package from the current directory:
 
    ```sh
-   $ julia --project=. -e 'using MyPkg; println(MyPkg.greet())'
+   julia --project=. -e 'using MyPkg; println(MyPkg.greet())'
    ```
 
 To add tests next, follow [[testing-julia-package]].
@@ -93,7 +86,7 @@ For a minimal scaffold without template plugins, use `Pkg.generate` only when
 the user explicitly requests the subdirectory layout:
 
 ```sh
-$ julia -e 'using Pkg; Pkg.generate("MyPkg")'
+julia -e 'using Pkg; Pkg.generate("MyPkg")'
 ```
 
 This will create:
