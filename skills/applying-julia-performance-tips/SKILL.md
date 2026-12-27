@@ -161,17 +161,22 @@ a slice pays off or compare three ways to compute 3D cross products.
   Prove every index valid before using `@inbounds`. Check matching axes,
   offsets and empty inputs with `julia --check-bounds=yes`. Restore the
   caller's settings before timing. Use `@simd` only when iteration reordering
-  is safe, including for overlapping views and reductions.
+  is safe. Check [reduction error](references/numbers.md#check-a-reduction-before-enabling-simd) and overlapping
+  views. Use `@simd ivdep` only after ruling out loop-carried memory
+  dependencies.
 - **Floating point.** Check numerical requirements before using `@fastmath`
   or flushing subnormals to zero. Keep checks for nonfinite values outside
   `@fastmath`. Compare with an implementation that omits the macro.
   The `--math-mode=ieee` flag can leave [macro rewrites](https://github.com/JuliaLang/julia/blob/v1.13.5/base/fastmath.jl)
   in place. On Julia 1.13.5, `@fastmath isfinite(Inf)` returns `true` even
-  with that flag.
+  with that flag. Test [subnormal handling](references/numbers.md#isolate-changes-to-subnormal-handling)
+  in a separate process. The setting affects the current thread.
 - **Arithmetic.** Consider `abs2(z)` for squared magnitudes and `div`, `fld`
   or `cld` for integer division with the intended rounding. Verify result types
   and extreme values. For allocation-heavy BigInt or BigFloat computations,
   investigate MutableArithmetics.jl when ownership permits reuse.
+  The [BigInt example](references/numbers.md#reuse-a-private-bigint-accumulator) measures a private
+  accumulator and a reusable product buffer separately.
 - **[I/O](references/io.md).** Try printing parts directly to a stream.
   Compare the emitted text using the caller's settings. `lazy"..."` defers
   formatting but evaluates expressions immediately. Keep expensive debug
@@ -242,25 +247,11 @@ signed zeros must compare differently and NaNs should compare equal.
 
 For approximate results, check whether the error bound applies to the
 whole array or to each element. Array [`isapprox`](https://docs.julialang.org/en/v1/base/math/#Base.isapprox)
-uses a norm by default. Here regrouping additions changes the second
-value from `1.0` to `0.0` and still passes the array comparison.
-
-```julia
-using LinearAlgebra
-
-x = [1e16, 1e16]
-y = [0.0, -1e16]
-z = [0.0, 1.0]
-original = (x .+ y) .+ z
-reordered = x .+ (y .+ z)
-@assert original[2] == 1.0 && reordered[2] == 0.0
-@assert isapprox(original, reordered; rtol=1e-8, atol=0.0)
-@assert !all(isapprox.(original, reordered; rtol=1e-8, atol=0.0))
-```
-
-Check axes before broadcasting a comparison because singleton dimensions
-can expand. Choose both tolerances from the caller's requirements, including
-an absolute tolerance near zero when appropriate. For a package change,
+uses a norm by default and can
+[hide a large error in one element](references/numbers.md#check-the-error-where-it-matters).
+Check axes before broadcasting a comparison. Choose relative and absolute
+tolerances from the caller's requirements, especially near zero.
+For a package change,
 follow [[testing-julia-package]] and run `julia --project -e 'using Pkg; Pkg.test()'`.
 
 Report the Julia version, input, benchmark boundaries, before/after median

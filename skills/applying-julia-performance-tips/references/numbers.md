@@ -1,0 +1,206 @@
+# Check numerical optimizations in Julia
+
+Choose the section that matches the proposed change. Establish the
+required accuracy and the caller's ownership of buffers or mutable
+numbers before timing. Run the benchmarks in a development environment
+with BenchmarkTools. The last example also uses MutableArithmetics.
+
+## Check the error where it matters
+
+For approximate results, check whether the error bound applies to the
+whole array or to each element. Array [`isapprox`](https://docs.julialang.org/en/v1/base/math/#Base.isapprox)
+uses a norm by default. Here regrouping additions changes the second
+value from `1.0` to `0.0` and still passes the array comparison.
+
+```julia
+using LinearAlgebra
+
+x = [1e16, 1e16]
+y = [0.0, -1e16]
+z = [0.0, 1.0]
+original = (x .+ y) .+ z
+reordered = x .+ (y .+ z)
+@assert original[2] == 1.0 && reordered[2] == 0.0
+@assert isapprox(original, reordered; rtol=1e-8, atol=0.0)
+@assert !all(isapprox.(original, reordered; rtol=1e-8, atol=0.0))
+```
+
+Check axes before broadcasting a comparison because singleton dimensions
+can expand. Choose both tolerances from the caller's requirements, including
+an absolute tolerance near zero when appropriate.
+
+## Check a reduction before enabling SIMD
+
+Julia can vectorize loops without annotations. Use
+[`@simd`](https://docs.julialang.org/en/v1/base/base/#Base.SimdLoop.@simd)
+only if reordering is valid. A floating-point reduction can then use a
+different grouping of additions. Compare a well-conditioned input with
+one that has substantial cancellation. Here the exact sum in both cases
+is the number of ones.
+
+```julia
+using BenchmarkTools
+
+function in_order(xs::Vector{Float64})
+    total = 0.0
+    for i in eachindex(xs)
+        total += xs[i]
+    end
+    return total
+end
+
+function simd_sum(xs::Vector{Float64})
+    total = 0.0
+    @simd for i in eachindex(xs)
+        total += xs[i]
+    end
+    return total
+end
+
+n = 65_536
+for xs in (ones(n), [1e16; ones(n); -1e16])
+    for f in (in_order, simd_sum, sum)
+        result = f(xs)
+        @show f result abs(result - n)
+        display(@benchmark $f($xs))
+    end
+end
+```
+
+Record the error against the reference as well as the difference from
+the original loop. The fastest acceptable method depends on the allowed
+error and whether reproducibility is required. Equal outputs on one
+processor do not establish that reordering is safe.
+
+For loops that write arrays, check whether an iteration reads a value
+written by another. The stronger `@simd ivdep` promises there are no
+loop-carried memory dependencies. Overlapping views can invalidate it.
+
+## Isolate changes to subnormal handling
+
+Only test this if the application can tolerate losing very small values.
+[`set_zero_subnormals(true)`](https://docs.julialang.org/en/v1/base/numbers/#Base.Rounding.set_zero_subnormals)
+permits the processor to treat subnormal inputs or outputs as zeros. It
+affects the current thread. Use a separate single-threaded process so
+the task stays on that thread and other work is unaffected.
+
+Save this example as `subnormals.jl` and run
+`julia --startup-file=no --project=. --threads=1 subnormals.jl` in a
+benchmark project with BenchmarkTools.
+
+```julia
+using BenchmarkTools
+
+function halve!(out, xs)
+    for i in eachindex(out, xs)
+        out[i] = xs[i] * 0.5
+    end
+    return out
+end
+
+function probe(allow_zero, xs)
+    previous = get_zero_subnormals()
+    out = similar(xs)
+    try
+        set_zero_subnormals(allow_zero) || return nothing
+        halve!(out, xs)
+        trial = @benchmark halve!($out, $xs)
+        return (; value=first(out), trial)
+    finally
+        set_zero_subnormals(previous)
+    end
+end
+
+xs = fill(floatmin(Float64), 65_536)
+strict = probe(false, xs)
+relaxed = probe(true, xs)
+@show bitstring(strict.value)
+display(strict.trial)
+if !isnothing(relaxed)
+    @show bitstring(relaxed.value)
+    display(relaxed.trial)
+end
+```
+
+Half the smallest positive normal `Float64` is a nonzero subnormal.
+Compare the stored bits after restoring the original setting. A platform
+can decline the request or preserve the value. Repeat with representative
+inputs and normal-sized values. Check downstream results before accepting
+any speedup.
+
+## Reuse a private BigInt accumulator
+
+When profiling points to intermediate `BigInt` values, compare ordinary
+arithmetic with [MutableArithmetics.jl](https://github.com/jump-dev/MutableArithmetics.jl).
+Here each call must return an independent result and leave the inputs
+unchanged, even when the starting value is one of the terms.
+
+For this optional example, save the Julia block as `totals.jl` and use a
+temporary project.
+
+```sh
+julia --startup-file=no -e '
+    using Pkg
+    Pkg.activate(; temp=true)
+    Pkg.add(["BenchmarkTools", "MutableArithmetics"])
+    include("totals.jl")
+'
+```
+
+```julia
+using BenchmarkTools
+import MutableArithmetics as MA
+
+function plain_total(start::BigInt, terms::Vector{BigInt})
+    total = MA.mutable_copy(start)
+    for x in terms
+        total += x * x
+    end
+    return total
+end
+
+function reuse_total(start::BigInt, terms::Vector{BigInt})
+    total = MA.mutable_copy(start)
+    for x in terms
+        MA.operate!(MA.add_mul, total, x, x)
+    end
+    return total
+end
+
+function buffered_total(start::BigInt, terms::Vector{BigInt})
+    total = MA.mutable_copy(start)
+    product = MA.buffer_for(MA.add_mul, BigInt, BigInt, BigInt)
+    for x in terms
+        MA.buffered_operate!(product, MA.add_mul, total, x, x)
+    end
+    return total
+end
+
+terms = [big(10)^30 + i for i in 1:1024]
+start = first(terms)
+before = MA.mutable_copy.(terms)
+for xs in (BigInt[], terms)
+    expected = plain_total(start, xs)
+    for f in (reuse_total, buffered_total)
+        result = f(start, xs)
+        @assert result == expected && result !== start
+        @assert terms == before
+    end
+end
+display(@benchmark plain_total($start, $terms))
+display(@benchmark reuse_total($start, $terms))
+display(@benchmark buffered_total($start, $terms))
+```
+
+All paths copy the initial value inside the measurement. The second
+updates only that private copy but can still allocate a temporary for
+each product. The third reuses one product buffer per call. A shallow
+copy of `terms` could share each mutable integer with the original,
+hiding unexpected changes.
+For a generic numeric API, `total = MA.operate!!(MA.add_mul, total, x, x)`
+can also return a replacement when the operation cannot reuse `total`.
+It still needs exclusive ownership of the accumulator.
+
+Vary the operand sizes as well as the number of terms. Report the
+allocations Julia observes. Count the cost of any copies the caller
+needs to keep earlier results.

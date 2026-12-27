@@ -42,6 +42,8 @@ Include representative input sizes and any requirements for accuracy,
 mutation or memory use. If the bottleneck is unknown, start with profiling.
 The [array benchmarks](skills/applying-julia-performance-tips/references/array-benchmarks.md)
 show when to fuse operations, reuse storage or copy a slice.
+Use the [numerical examples](skills/applying-julia-performance-tips/references/numbers.md)
+to check rounding error, subnormal values or `BigInt` allocations.
 For a package change, [benchmark the local checkout](skills/applying-julia-performance-tips/references/package-benchmarks.md)
 and check the dependency versions used for both runs.
 
@@ -230,6 +232,7 @@ from `agents/openai.yaml`.
     │       ├── array-benchmarks.md
     │       ├── closures.md
     │       ├── io.md
+    │       ├── numbers.md
     │       ├── package-benchmarks.md
     │       └── specialization.md
     ├── auditing-julia-package-practices/
