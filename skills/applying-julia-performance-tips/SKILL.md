@@ -1,6 +1,6 @@
 ---
 name: applying-julia-performance-tips
-description: Use when applying the Julia manual's Performance Tips to review or optimize a function, loop, or array operation, including type stability, function barriers, preallocation, views, broadcast fusion, memory order, and SIMD.
+description: Use when applying the Julia manual's Performance Tips to review or optimize a function, loop, or array operation, including type stability, function barriers, preallocation, views, broadcast fusion, memory order, SIMD, and BLAS threading.
 ---
 
 # Applying Julia Performance Tips
@@ -230,10 +230,6 @@ index pattern and check whether an independent snapshot is required.
 
 ## Check special cases before applying low-level changes
 
-- **Linear algebra.** Record `Threads.nthreads()`, `BLAS.get_config()` and
-  `BLAS.get_num_threads()` after `using LinearAlgebra`. For concurrent Julia
-  tasks calling BLAS, benchmark one BLAS thread in a separate process against
-  the current setting. Backends have different threading policies.
 - **[Loop annotations](https://docs.julialang.org/en/v1/manual/performance-tips/#man-performance-annotations).**
   Prove every index valid before using `@inbounds`. Check matching axes,
   offsets and empty inputs with `julia --check-bounds=yes`. Use `@simd` only when
@@ -248,6 +244,57 @@ index pattern and check whether an independent snapshot is required.
   `lazy"..."` delays string construction, though interpolated expressions still
   run. For independent remote requests, compare concurrent `remotecall_fetch`
   calls with serial fetching. Check result ordering and error propagation.
+
+### Benchmark concurrent calls to BLAS
+
+When Julia tasks call BLAS, [check both thread counts](https://docs.julialang.org/en/v1/manual/performance-tips/#man-multithreading-linear-algebra).
+With one OpenBLAS thread, each Julia thread runs its own call. Higher
+OpenBLAS settings use a shared pool. Other backends can behave differently.
+
+Save this as `products.jl` in a benchmark project with BenchmarkTools.
+For a standalone run, use a new scratch directory and run
+`julia --startup-file=no --project=. -e 'using Pkg; Pkg.add("BenchmarkTools")'`
+there first.
+
+Each product owns its output. `fill(similar(b), batch)` would give every
+job the same buffer. Index buffers by work item because a task can
+[move between threads](https://docs.julialang.org/en/v1/manual/multi-threading/#man-task-migration).
+
+```julia
+using BenchmarkTools, LinearAlgebra, Random
+@show VERSION Threads.nthreads() BLAS.get_config() BLAS.get_num_threads()
+
+function products!(out, inputs, b)
+    Threads.@threads for k in eachindex(out, inputs)
+        mul!(out[k], inputs[k], b)
+    end
+    return out
+end
+
+rng = Xoshiro(42)
+n, batch = 256, 8
+inputs = [rand(rng, n, n) for _ in 1:batch]
+b = rand(rng, n, n)
+out = similar.(inputs)
+products!(out, inputs, b)
+@assert all(k -> out[k] ≈ inputs[k] * b, eachindex(inputs))
+display(@benchmark products!($out, $inputs, $b) evals=1)
+```
+
+Record the caller's usual settings first. For OpenBLAS, compare fresh
+processes at a fixed Julia thread count.
+Check the printed backend and effective counts before interpreting results.
+These shell settings apply only to the commands shown.
+
+```sh
+OPENBLAS_NUM_THREADS=1 julia --startup-file=no --project=. --threads=4 products.jl
+OPENBLAS_NUM_THREADS=4 julia --startup-file=no --project=. --threads=4 products.jl
+```
+
+Measure the entire batch, including scheduling. Repeat with
+`n, batch = 1024, 1` to see how a single large product changes the
+trade-off. Adapt the sizes and thread counts to the caller and available
+cores.
 
 ## Verify the change
 
