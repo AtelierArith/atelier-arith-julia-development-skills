@@ -149,6 +149,57 @@ The benchmark assumes the caller already has the input. If converting a
 container, time that conversion too. Check whether mixed types, precision
 or shared storage must be preserved before changing the representation.
 
+## Follow a small union through a branch
+
+A search should return the original index or `nothing` when there is
+no match. Compare vectors with identical values and different element
+types. Check how the compiler handles
+[`missing`](https://docs.julialang.org/en/v1/manual/missing/#Arrays-With-Missing-Values)
+before changing storage.
+
+```julia
+using BenchmarkTools, InteractiveUtils, Test
+
+function first_positive(xs)
+    for i in eachindex(xs)
+        x = xs[i]
+        ismissing(x) && continue
+        x > 0 && return i
+    end
+    return nothing
+end
+
+using_indices(xs) = findfirst(>(0), skipmissing(xs))
+values = Union{Missing,Float64}[missing, -1, missing, 2]
+@test first_positive(values) === using_indices(values) === 4
+@test findfirst(>(0), collect(skipmissing(values))) === 2
+@test first_positive([missing]) === using_indices([missing]) === nothing
+
+xs = Vector{Union{Missing,Float64}}(missing, 4096)
+xs[2:2:end] .= -1.0
+xs[end] = 1.0
+wide = Vector{Any}(xs)
+@test first_positive(xs) === first_positive(wide) === using_indices(xs) === 4096
+@code_warntype first_positive(xs)
+@code_warntype first_positive(wide)
+display(@benchmark first_positive($xs))
+display(@benchmark first_positive($wide))
+display(@benchmark using_indices($xs))
+```
+
+- Julia can infer `Union{Nothing,Int}` for both calls to `first_positive`.
+  Inspect `x` at the comparison with zero. For `xs`, Julia can narrow
+  the type to `Float64` after skipping `missing`. For `wide`, the type
+  can remain `Any`. Compare timings even if both trials report zero
+  allocations.
+- [`skipmissing`](https://docs.julialang.org/en/v1/manual/missing/#Skipping-Missing-Values)
+  lets `findfirst` return the original index. Collecting the remaining
+  values first changes the answer from four to two here.
+- Vary the position of the first match and the fraction of missing
+  values. These trials start with existing vectors. Include any
+  conversion required by the caller and check that it preserves
+  the values and types of the nonmissing entries.
+
 ## Preserve a type stored as a callable
 
 A field parameter can record a function such as `abs2`. What if the
